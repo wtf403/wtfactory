@@ -411,3 +411,33 @@ test('isDirectInvocation compares resolved paths, not basenames (T-089)', () => 
   assert.equal(isDirectInvocation('', here.href), false);
   assert.equal(isDirectInvocation(fileURLToPath(here), 'not a url'), false);
 });
+
+test('syncBoard reads every field-value page, so Status past the first page is still synced', () => {
+  const fields = { nodes: [{ id: 'F1', name: 'Status', options: [{ id: 'O2', name: 'Completed' }] }] };
+  const boardPage = { data: { user: { projectV2: { id: 'P1', fields, items: {
+    pageInfo: { hasNextPage: false, endCursor: 'c1' },
+    nodes: [{ id: 'I1', content: { number: 5, labels: { nodes: [] } }, fieldValues: {
+      pageInfo: { hasNextPage: true, endCursor: 'f1' },
+      nodes: [{ text: 'https://github.com/o/r/pull/41', field: { name: 'PR' } }],
+    } }],
+  } } } } };
+  const fieldPage = { data: { node: { fieldValues: {
+    pageInfo: { hasNextPage: false, endCursor: 'f2' },
+    nodes: [{ name: 'Test', field: { name: 'Status' } }],
+  } } } };
+  const calls = [];
+  const run = (args) => {
+    calls.push(args.join(' '));
+    return args.includes('after=f1') ? fieldPage : boardPage;
+  };
+  assert.match(boardQuery('user'), /fieldValues\(first:100\)\{pageInfo\{hasNextPage endCursor\}/);
+  const out = syncBoard({
+    projectUrl: 'https://github.com/users/o/projects/2',
+    info: { event: 'pull_request', action: 'closed', merged: true, prNumber: 41 },
+    run,
+    log: () => {},
+  });
+  assert.equal(out.number, 5);
+  assert.deepEqual(out.written, ['Status=Completed']);
+  assert.equal(calls.filter((c) => c.includes('id=I1')).length, 1);
+});

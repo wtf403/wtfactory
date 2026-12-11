@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBoard, STATUSES, CI_STATUSES, MERGE_RISKS } from '../lib/board.js';
+import { createBoard, followPages, projectsQuery, fieldsQuery, STATUSES, CI_STATUSES, MERGE_RISKS } from '../lib/board.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
 const FIELD_NAMES = ['Attempt', 'Blocker Reason', 'CI Status', 'Cost', 'Head SHA', 'Merge Risk', 'PR', 'Priority', 'Status', 'Team'];
@@ -215,4 +215,61 @@ test('createBoard resumes a half-created board: missing fields only, existing op
   for (const s of STATUSES) assert.ok(opts.some((o) => o.name === s), `missing Status option ${s}`);
   assert.ok(opts.some((o) => o.name === 'Done'), 'existing options with item values are kept');
   assert.equal(opts.find((o) => o.name === 'TODO').color, 'RED', 'an existing option keeps its colour');
+});
+
+test('followPages reads every page and stops on a page with no usable cursor', () => {
+  const pages = {
+    '': { nodes: [1, 2], pageInfo: { hasNextPage: true, endCursor: 'c1' } },
+    c1: { nodes: [101], pageInfo: { hasNextPage: false, endCursor: 'c2' } },
+  };
+  const seen = [];
+  assert.deepEqual(followPages((after) => { seen.push(after || '-'); return pages[after]; }), [1, 2, 101]);
+  assert.deepEqual(seen, ['-', 'c1']);
+  // A page that claims another page but has no cursor ends the walk.
+  let calls = 0;
+  assert.deepEqual(followPages(() => { calls += 1; return { nodes: [7], pageInfo: { hasNextPage: true, endCursor: '' } }; }), [7]);
+  assert.equal(calls, 1);
+  // stop ends the walk as soon as the caller has what it needs.
+  const paged = (after) => (after ? { nodes: [9], pageInfo: { hasNextPage: true, endCursor: 'c2' } } : { nodes: [8], pageInfo: { hasNextPage: true, endCursor: 'c1' } });
+  assert.deepEqual(followPages(paged, { stop: (ns) => ns.includes(8) }), [8]);
+});
+
+test('createBoard follows every page of the project list before duplicating a board', async (t) => {
+  const page = (nodes, pageInfo) => ({ data: { user: { projectsV2: { pageInfo, nodes } } } });
+  const fake = installFakeGh({
+    userId: 'U1',
+    projectsPages: [
+      page([{ id: 'P9', number: 9, url: 'u9', title: 'Other' }], { hasNextPage: true, endCursor: 'p1' }),
+      page([{ id: 'P7', number: 7, url: 'u7', title: 'Agent Factory' }], { hasNextPage: false, endCursor: 'p2' }),
+    ],
+  });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme' });
+  assert.deepEqual(proj, { id: 'P7', number: 7, url: 'u7' });
+  assert.equal(fake.calls().some((c) => c.join(' ').includes('createProjectV2(')), false);
+  assert.ok(fake.calls().some((c) => c.join(' ').includes('after=p1')), 'the second page was requested');
+  assert.match(projectsQuery('user', 'p1'), /projectsV2\(first:50, after:\$after\)\{pageInfo\{hasNextPage endCursor\}/);
+});
+
+test('createBoard follows every page of the field list before recreating a field', async (t) => {
+  const page = (nodes, pageInfo) => ({ data: { node: { fields: { pageInfo, nodes } } } });
+  const fake = installFakeGh({
+    userId: 'U1',
+    projectFieldsPages: [
+      page([{ id: 'F-Status', name: 'Status', options: STATUSES.map((name) => ({ name, color: 'GRAY', description: '' })) }], { hasNextPage: true, endCursor: 'f1' }),
+      page([{ id: 'F-Attempt', name: 'Attempt' }], { hasNextPage: false, endCursor: 'f2' }),
+    ],
+  });
+  t.after(() => fake.restore());
+
+  await createBoard({ owner: 'acme' });
+  const calls = fake.calls();
+  const created = calls.filter((c) => c.join(' ').includes('createProjectV2Field'))
+    .map((c) => c.find((a) => a.startsWith('name=')).slice('name='.length));
+  assert.ok(!created.includes('Status'), 'a field on the first page is not duplicated');
+  assert.ok(!created.includes('Attempt'), 'a field on the second page is not duplicated');
+  assert.ok(created.includes('Team'));
+  assert.ok(calls.some((c) => c.join(' ').includes('after=f1')), 'the second field page was requested');
+  assert.match(fieldsQuery('f1'), /fields\(first:100, after:\$after\)\{pageInfo\{hasNextPage endCursor\}/);
 });

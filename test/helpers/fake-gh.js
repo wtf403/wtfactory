@@ -53,6 +53,13 @@ if (args[0] === 'api' && args[1] === 'graphql') {
   if (cfg.graphqlScopesError) fail('error: your token requires one of the following scopes: read:project');
   if (cfg.graphqlFail) fail(cfg.graphqlError || 'graphql boom');
   if (qarg.includes('projectsV2(')) {
+    // projectsPages scripts a multi-page projects connection: the Nth call
+    // (counted in the call log) gets the Nth page.
+    if (Array.isArray(cfg.projectsPages)) {
+      const n = readFileSync(process.env.GH_FAKE_LOG, 'utf8').split('\\n').filter((l) => l.includes('projectsV2(')).length;
+      out(JSON.stringify(cfg.projectsPages[Math.min(n, cfg.projectsPages.length) - 1]));
+      process.exit(0);
+    }
     out(JSON.stringify(cfg.projectsJson ?? { data: { user: { projectsV2: { nodes: [] } } } }));
     process.exit(0);
   }
@@ -72,6 +79,12 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     process.exit(0);
   }
   if (qarg.includes('node(id')) {
+    // projectFieldsPages scripts a multi-page fields connection the same way.
+    if (Array.isArray(cfg.projectFieldsPages)) {
+      const n = readFileSync(process.env.GH_FAKE_LOG, 'utf8').split('\\n').filter((l) => l.includes('on ProjectV2{fields(')).length;
+      out(JSON.stringify(cfg.projectFieldsPages[Math.min(n, cfg.projectFieldsPages.length) - 1]));
+      process.exit(0);
+    }
     out(JSON.stringify(cfg.projectFieldsJson ?? { data: { node: { fields: { nodes: [] } } } }));
     process.exit(0);
   }

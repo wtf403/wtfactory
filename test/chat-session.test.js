@@ -557,3 +557,43 @@ test('admitArgs and statusArgs refuse an incomplete target', () => {
   assert.throws(() => admitArgs({ owner: 'o', projectNumber: 3 }), /url are required/);
   assert.throws(() => statusArgs({ owner: '', projectNumber: 3, url: 'u' }), /owner/);
 });
+
+test('the board read follows every field-value page, so Status past the first page is still seen', () => {
+  const url = 'https://github.com/orgs/o/projects/9';
+  const firstPage = {
+    data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo: { hasNextPage: false, endCursor: 'i1' },
+      nodes: [{ id: 'I1', content: { number: 7 }, fieldValues: {
+        pageInfo: { hasNextPage: true, endCursor: 'f1' },
+        nodes: [{ text: 'abc', field: { name: 'Head SHA' } }],
+      } }],
+    } } } },
+  };
+  const fieldPage = { data: { node: { fieldValues: {
+    pageInfo: { hasNextPage: false, endCursor: 'f2' },
+    nodes: [{ name: 'InProgress', field: { name: 'Status' } }],
+  } } } };
+  const calls = [];
+  const run = (args) => {
+    calls.push(args.join(' '));
+    return calls.length === 1 ? firstPage : fieldPage;
+  };
+  assert.match(boardStatusQuery('organization'), /fieldValues\(first:100\)\{pageInfo\{hasNextPage endCursor\}/);
+  assert.equal(readBoard({ projectUrl: url, run })[0].status, 'InProgress');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /node\(id:\$id\)/);
+  assert.match(calls[1], /id=I1/);
+  assert.match(calls[1], /after=f1/);
+
+  // A field page that claims another page but has no usable cursor stops the walk.
+  let n = 0;
+  const broken = () => {
+    n += 1;
+    return { data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo: { hasNextPage: false },
+      nodes: [{ id: 'I9', content: { number: 9 }, fieldValues: { pageInfo: { hasNextPage: true, endCursor: '' }, nodes: [] } }],
+    } } } } };
+  };
+  assert.deepEqual(readBoard({ projectUrl: url, run: broken }).map((i) => i.number), [9]);
+  assert.equal(n, 1);
+});
