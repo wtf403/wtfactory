@@ -175,11 +175,14 @@ async function cmdInit() {
   } else s.log.message(`Reusing board: ${boardUrl}`);
 
   const namespace = value('namespace', 'arc-runners');
+  const runnerGroup = value('runner-group', null);
+  const maxRunners = value('max-runners', 8);
+  const containerMode = value('container-mode', 'dind');
   let wf = null;
   let secrets = {};
   let label = opts.runnerLabel;
   try {
-    wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
+    wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry, scaleSet: { owner, namespace, runnerGroup, maxRunners, containerMode } });
     await stepAdmissionLabel({ repo, dry });
     secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes, appKey: app.appKey, appId: app.appId });
     label = await stepRunner({
@@ -190,9 +193,9 @@ async function cmdInit() {
       installationId: app.installationId,
       force: Boolean(flag('force', false)),
       namespace,
-      runnerGroup: value('runner-group', null),
-      maxRunners: value('max-runners', 8),
-      containerMode: value('container-mode', 'dind'),
+      runnerGroup,
+      maxRunners,
+      containerMode,
     });
   } catch (e) {
     // A partial install must still say what succeeded before it failed.

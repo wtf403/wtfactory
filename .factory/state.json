@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 50,
-  "last_cycle_at": "2026-12-11T18:16:22.617Z",
-  "last_task": "T-070",
+  "cycle": 51,
+  "last_cycle_at": "2026-12-11T18:19:04.368Z",
+  "last_task": "T-071",
   "backlog": [
     {
       "id": "T-001",
@@ -1101,6 +1101,22 @@
       ],
       "updated_at": "2026-12-11T18:16:22.617Z",
       "notes": "Ported from PRs #69 and #68 onto current main. Template frontmatter gains steps: (Copilot stub) and pre-agent-steps: (TLS mount fix). Five behavioural tests execute the shipped scripts: staging succeeds with the stub, stub exits 127 if invoked, real copilot is left alone, DinD patch applied/no-op off DinD/idempotent, fail-closed on a changed proxy script. Compiled scratch template: stub at 528 before Copy Copilot (571); TLS fix at 618 before Start MCP Gateway (937) and Start CLI Proxy (1063). npm test 170/170."
+    },
+    {
+      "id": "T-071",
+      "title": "Ship the ARC scale set in the setup PR instead of writing it into the cwd",
+      "priority": "P2",
+      "phase": 5,
+      "source": "PR #63 (e2e install against throwaway repos)",
+      "status": "done",
+      "why": "init ran from the wtfactory source tree (or any directory) wrote arc-scaleset.yaml into the current working directory, polluting it, while the target repo never received the runner config the install depends on.",
+      "acceptance": "A real init writes arc-scaleset.yaml into the setup PR (staged and named in the PR body), stepRunner writes only when given an explicit outDir, and running init from any directory leaves that directory untouched.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "updated_at": "2026-12-11T18:19:04.368Z",
+      "notes": "stepWorkflows takes scaleSet options, renders the scale set with the same validation as wtfactory arc, ships it at the repo root in the setup PR and lists it in the dry-run plan; stepRunner no longer falls back to process.cwd(). Helm instructions now say the file ships with the setup PR. Test: stepRunner writes nothing to the cwd, an explicit outDir still writes, and the dry-run plan includes the file. npm test 171/171."
     }
   ],
   "last_checks": {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,6 +28,8 @@ import {
   policyFileBody,
   stepApp,
   stepVarsSecrets,
+  stepRunner,
+  stepWorkflows,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -692,4 +694,31 @@ test('ARC/DinD pre-step is a no-op off DinD and idempotent on DinD', () => {
 test('ARC/DinD pre-step fails closed when start_cli_proxy.sh changes shape', () => {
   const out = runPreAgentStep({ dockerHost: 'tcp://localhost:2375', script: 'TLS_DIR=/tmp/gh-aw/difc-proxy-tls\n' });
   assert.notEqual(out.status, 0, 'a missing bind mount must not pass silently');
+});
+
+// The ARC scale set is part of the install, so it ships in the setup PR; it
+// must never be written into whatever directory `init` was run from (running
+// from the installer's source tree used to pollute it).
+test('the ARC scale set ships in the setup PR and never lands in the cwd', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-cwd-'));
+  const cwd = process.cwd();
+  try {
+    process.chdir(dir);
+    await stepRunner({ org: 'o', repo: 'o/r', dry: false, runnerLabel: 'arc-x' });
+    assert.equal(existsSync(join(dir, 'arc-scaleset.yaml')), false, 'init must not write into the cwd');
+
+    await stepRunner({ org: 'o', repo: 'o/r', outDir: dir, dry: false, runnerLabel: 'arc-x' });
+    assert.ok(existsSync(join(dir, 'arc-scaleset.yaml')), 'an explicit outDir still writes the file');
+    assert.match(readFileSync(join(dir, 'arc-scaleset.yaml'), 'utf8'), /githubConfigUrl: "https:\/\/github.com\/o\/r"/);
+
+    const wf = await stepWorkflows({
+      repo: 'o/r', branch: 'factory/setup', boardUrl: 'https://github.com/users/o/projects/1',
+      runnerLabel: 'arc-x', piModel: 'm', piBase: 'https://gw.example.com', dry: true,
+      scaleSet: { owner: 'o', namespace: 'arc-runners', maxRunners: 8, containerMode: 'dind' },
+    });
+    assert.ok(wf.files.includes('arc-scaleset.yaml'), 'the dry-run plan lists the shipped scale set');
+  } finally {
+    process.chdir(cwd);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 56: T-070 ARC/DinD agent-job staging fixes)
+Last updated: 2026-12-11 (cycle 57: T-071 scale set ships in the setup PR)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -146,6 +146,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   actually present without a value, and the parser moved to `lib/args.js` with unit tests including
   the empty-default regression. `npm test` 165/165 and the exact release dry-run step exits 0.
 - **T-070** ARC/DinD agent-job staging: on a real k3d ARC runner the agent job died twice before Pi CLI started. gh-aw v0.88.7 stages a Copilot CLI the runner image lacks (`cp ""` kills the job), and `start_cli_proxy.sh` bind-mounts the TLS/MCP-log dirs with the runner path as the source, which the DinD daemon resolves to an unwritable runner-root path (`failed to write CA cert: permission denied`). The template now seeds a Copilot stub only when no real CLI exists (a real one is untouched; the stub exits 127 if Copilot is ever really invoked) and, only on the DinD tcp endpoint, rewrites those two bind sources to the daemon-visible `/tmp/gh-aw` prefix, failing closed if the proxy script changes shape. Five behavioural tests execute the shipped scripts; the compiled scratch template places the stub before Copy Copilot and the TLS fix before Start MCP Gateway / Start CLI Proxy. `npm test` 170/170. Ported from PRs #68/#69.
+- **T-071** the ARC scale set is part of the install: `init` used to write `arc-scaleset.yaml` into whatever directory it was run from (polluting the installer's own source tree) while the target repo never got it. `stepWorkflows` now renders it with the same validation as `wtfactory arc`, ships it at the repo root in the setup PR, and lists it in the dry-run plan; `stepRunner` writes only when given an explicit `outDir`. The helm runbook says the file ships with the setup PR. Regression test: no cwd write, explicit `outDir` still writes, dry-run plan includes it. `npm test` 171/171. Ported from PR #63.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -1597,3 +1598,27 @@ from the rendered template (staging succeeds with the stub, stub fails loudly, r
 DinD patch applied / no-op off DinD / idempotent, fail-closed on a changed proxy script).
 Live ARC verification is still needed: no cluster in this environment.
 Files: templates/factory.md, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-071] Ship the ARC scale set in the setup PR instead of the cwd
+Status: DONE
+Source: PR #63 (e2e install against throwaway repos)
+Evidence:
+  $ npm test
+  ℹ tests 171 · pass 171 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  │  (dry) ship arc-scaleset.yaml (ARC runner config) in the setup PR
+  └  Dry run complete — nothing changed   (exit 0)
+  $ ls arc-scaleset.yaml
+  ls: arc-scaleset.yaml: No such file or directory
+
+  $ node bin/wtfactory.js doctor   → All good (exit 0)
+Acceptance: A real init delivers arc-scaleset.yaml to the target repo through the setup PR, and
+running init from any directory leaves that directory untouched.
+Fix: `stepWorkflows` accepts the runner options, renders the scale set through `renderScaleSet`
+(the same validation as `wtfactory arc`), writes it at the repo root of the setup clone, stages it
+with the setup commit and names it in the setup PR; the dry run prints it in the plan. `stepRunner`
+writes the file only when given an explicit `outDir` (no more `process.cwd()` fallback), and the
+helm runbook says the file ships with the setup PR. New test: stepRunner writes nothing into the
+cwd, an explicit outDir still writes a valid file, and the dry-run plan lists it.
+Files: bin/wtfactory.js, lib/setup.js, lib/arc.js, test/setup.test.js, STATUS.md, .factory/state.json
