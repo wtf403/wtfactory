@@ -126,33 +126,98 @@ function unquote(value) {
 }
 
 /**
- * Parse the small YAML subset the policy uses (one nested map, string lists).
- * Unknown keys are ignored and a malformed value keeps the default: a policy
- * file can only ever tighten what is understood, never widen it silently.
+ * Items of a YAML flow sequence (`[lib/auth/, "database/migrations/"]`), or
+ * null when the value is not a well-formed flow sequence. This form is valid
+ * YAML and reads naturally for a short list, so it must not be dropped: an
+ * ignored `protected_paths` list silently widens the only human-review gate.
+ * Quotes are stripped and a comma inside quotes does not split an item; an
+ * unbalanced quote makes the list unreadable instead of silently partial.
+ */
+export function flowSequence(value) {
+  const v = String(value ?? '').trim();
+  if (!v.startsWith('[') || !v.endsWith(']')) return null;
+  const items = [];
+  let buf = '';
+  let quote = '';
+  for (const ch of v.slice(1, -1)) {
+    if (quote) {
+      if (ch === quote) quote = '';
+      else buf += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === ',') {
+      if (buf.trim()) items.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  if (quote) return null;
+  if (buf.trim()) items.push(buf.trim());
+  return items;
+}
+
+const POLICY_VALUE_KEYS = ['max_merge_risk', 'max_changed_lines'];
+
+/**
+ * Parse the small YAML subset the policy uses (one nested map, string lists,
+ * and their `[...]`/`{}` flow forms).
+ *
+ * Fail closed: a recognized setting whose value cannot be read marks the policy
+ * `unreadable` (policyReview then holds the pull request for a human) instead of
+ * silently keeping the permissive default, which would widen the gate the file
+ * exists to tighten. Unknown keys are still ignored, and `version` is metadata.
  */
 export function parsePolicy(text) {
   const out = { ...DEFAULT_POLICY, protectedPaths: [] };
+  const fail = (msg) => { out.unreadable = out.unreadable ? `${out.unreadable}; ${msg}` : msg; };
   let section = '';
   for (const raw of String(text || '').split(/\r?\n/)) {
     const line = raw.replace(/(^|\s)#.*$/, '').trimEnd();
     if (!line.trim()) continue;
     const item = /^\s*-\s*(.+)$/.exec(line);
     if (item) {
-      if (section === 'protected_paths') out.protectedPaths.push(unquote(item[1]));
+      if (section === 'protected_paths') {
+        const v = unquote(item[1]);
+        if (v) out.protectedPaths.push(v);
+      }
       continue;
     }
     const kv = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(line);
-    if (!kv) continue;
+    if (!kv) {
+      // `max_changed_lines 40` (no colon) is a typo nobody would notice: the
+      // boundary it meant to set would silently not exist.
+      if (/^\s*(?:auto[-_]?approve|max[-_]?merge[-_]?risk|max[-_]?changed[-_]?lines|protected[-_]?paths)\b/i.test(line)) {
+        fail(`unparsable policy line ${JSON.stringify(line.trim().slice(0, 80))}`);
+      }
+      continue;
+    }
     const [, indent, key, restRaw] = kv;
     const keyNorm = key.toLowerCase().replace(/-/g, '_');
     const rest = unquote(restRaw);
-    if (!rest) { section = indent === '' ? keyNorm : section; continue; }
+    if (!rest) {
+      if (POLICY_VALUE_KEYS.includes(keyNorm)) { fail(`${keyNorm} has no value`); continue; }
+      section = indent === '' ? keyNorm : section;
+      continue;
+    }
     section = '';
     if (keyNorm === 'max_merge_risk') {
-      out.maxMergeRisk = MERGE_RISKS.find((r) => r.toLowerCase() === rest.toLowerCase()) || out.maxMergeRisk;
+      const grade = MERGE_RISKS.find((r) => r.toLowerCase() === rest.toLowerCase());
+      if (grade) out.maxMergeRisk = grade;
+      else fail(`max_merge_risk ${JSON.stringify(rest)} is not ${MERGE_RISKS.join('/')}`);
     } else if (keyNorm === 'max_changed_lines') {
       const n = Number(rest);
-      if (Number.isFinite(n) && n >= 0) out.maxChangedLines = n;
+      if (Number.isInteger(n) && n >= 0) out.maxChangedLines = n;
+      else fail(`max_changed_lines ${JSON.stringify(rest)} is not a non-negative integer`);
+    } else if (keyNorm === 'protected_paths') {
+      const list = flowSequence(rest);
+      if (list) out.protectedPaths = list;
+      else fail(`protected_paths must be a list of paths (block items or [a, b]), not ${JSON.stringify(rest)}`);
+    } else if (keyNorm === 'auto_approve') {
+      // `auto_approve: {max_changed_lines: 5}` is a YAML map this parser does
+      // not read; ignoring it would silently keep the wider defaults.
+      fail(`auto_approve must be a block mapping, not ${JSON.stringify(rest)}`);
     }
   }
   return out;

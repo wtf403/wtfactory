@@ -109,6 +109,43 @@ protected_paths:
   assert.deepEqual(parsePolicy(''), { ...DEFAULT_POLICY, protectedPaths: [] });
 });
 
+test('a well-formed flow-style protected_paths list is honoured, never dropped', () => {
+  const p = parsePolicy('protected_paths: [lib/auth/, "database/migrations/"]\n');
+  assert.equal(p.unreadable, undefined, 'a well-formed YAML list is understood');
+  assert.deepEqual(p.protectedPaths, ['lib/auth/', 'database/migrations/']);
+  // ...and it actually holds the pull request for review instead of passing it.
+  const review = policyReview({ policy: p, files: ['lib/auth/token.js'] });
+  assert.equal(review.required, true);
+  assert.match(review.reasons.join('; '), /protected path lib\/auth\/token\.js/);
+  // The shipped `protected_paths: []` is the empty default, not an error.
+  assert.deepEqual(parsePolicy('protected_paths: []\n'), { ...DEFAULT_POLICY, protectedPaths: [] });
+});
+
+test('a policy value the parser cannot read fails closed instead of widening the gate', () => {
+  const p = parsePolicy('auto_approve:\n  max_merge_risk: extreme\n  max_changed_lines: lots\nprotected_paths: nope\n');
+  // The defaults are still what the object carries (never a wider value)...
+  assert.equal(p.maxMergeRisk, DEFAULT_POLICY.maxMergeRisk);
+  assert.equal(p.maxChangedLines, DEFAULT_POLICY.maxChangedLines);
+  assert.deepEqual(p.protectedPaths, []);
+  // ...but the file is marked unreadable, so the gate holds instead of guessing.
+  assert.match(p.unreadable, /max_merge_risk "extreme"/);
+  assert.match(p.unreadable, /max_changed_lines "lots"/);
+  assert.match(p.unreadable, /protected_paths/);
+  assert.match(parsePolicy('auto_approve: {max_changed_lines: 5}\n').unreadable, /auto_approve/);
+  assert.match(parsePolicy('max_changed_lines 40\n').unreadable, /unparsable policy line/);
+
+  const { updates } = planSync({
+    item: { id: 'i', number: 7, status: 'TODO' },
+    event: 'pull_request',
+    action: 'opened',
+    policy: p,
+    changedLines: 1,
+    files: [],
+  });
+  assert.equal(updates.find((u) => u.field === 'Status')?.value, 'Review');
+  assert.match(updates.find((u) => u.field === 'Blocker Reason')?.value || '', /policy: human review required/);
+});
+
 test('the shipped policy files parse to the dark-factory defaults', () => {
   assert.deepEqual(loadPolicy('.'), { maxMergeRisk: 'High', maxChangedLines: 1500, protectedPaths: [] });
   const tpl = parsePolicy(readFileSync('templates/factory-policy.yml', 'utf8'));

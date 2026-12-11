@@ -85,9 +85,13 @@ enforces on pull requests:
       - lib/auth/
 
 A PR outside the boundaries moves to `Review` instead of `Test`, and the reason
-is written to `Blocker Reason`. The installer writes the default only when the
-repo has no policy yet, so a tuned policy is never overwritten. Defaults are
-autonomy-first; tighten them per repository.
+is written to `Blocker Reason`. `protected_paths` also accepts the YAML flow
+form on one line (`protected_paths: [lib/auth/, database/migrations/]`). A
+recognized setting whose value cannot be read fails closed: the policy is
+treated as unreadable and the PR is held for `Review` naming the bad line,
+instead of silently keeping the wider default. The installer writes the default
+only when the repo has no policy yet, so a tuned policy is never overwritten.
+Defaults are autonomy-first; tighten them per repository.
 
 ## Verification
 
