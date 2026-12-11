@@ -166,9 +166,11 @@ board is a complete queue. An issue already on the board is never added twice.
    `__PHASE_LIST__` (skipping closed and duplicate items, Priority
    High > Medium > Low, then the oldest issue) and dispatches this workflow with
    the number. Never scan the board here. Nothing named -> stop silently.
-2. Claim check: if the item is already being worked (open PR on the same head
-   with a live run, or a fresh InProgress claim comment), stop silently.
-   Never run two controllers for one delivery.
+2. Claim check (the controller owns claims): it stops when a live run already
+   owns the delivery, or when a claim for the same head, harness and phase is
+   still held. A claim expires after 2 hours or is released when dispatch
+   fails, so a stale claim never blocks a retry. Never run two controllers for
+   one delivery.
 3. Status TODO or Completed -> stop silently.
 4. Steering: `inputs.steer` (session dispatches only) is the text of the
    `factory-steer:` comments left by trusted authors, already filtered and
