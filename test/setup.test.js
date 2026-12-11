@@ -13,6 +13,8 @@ import {
   factoryFileContents,
   isPromptCancel,
   askPrompt,
+  installationIdFrom,
+  resolveSecretInputs,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -241,4 +243,38 @@ test('a cancelled prompt aborts instead of becoming a literal secret (regression
     askPrompt(Promise.resolve(Symbol('clack:cancel'))),
     (e) => e.name === 'CancelledError' && /cancelled/.test(e.message),
   );
+});
+
+test('--yes resolves secrets from the environment and never prompts (regression: I-11)', async () => {
+  let asked = 0;
+  const ask = async () => { asked++; return 'prompted'; };
+
+  assert.deepEqual(
+    await resolveSecretInputs({ yes: true, env: { PI_API_KEY: 'pk', APP_PRIVATE_KEY: 'pem', APP_ID: '42' }, ask }),
+    { piKey: 'pk', appKey: 'pem', appId: '42' },
+  );
+  // Missing values are skipped, not prompted for: unattended installs must not block on a TTY.
+  assert.deepEqual(await resolveSecretInputs({ yes: true, env: {}, ask }), { piKey: '', appKey: '', appId: '' });
+  assert.equal(asked, 0);
+});
+
+test('without --yes an env var wins over the prompt and the client id is only asked with a key', async () => {
+  const asked = [];
+  const ask = async (kind) => { asked.push(kind); return kind === 'appId' ? 'id-from-prompt' : ''; };
+
+  assert.deepEqual(await resolveSecretInputs({ env: { PI_API_KEY: 'env-key' }, ask }),
+    { piKey: 'env-key', appKey: '', appId: '' });
+  assert.deepEqual(asked, ['appKey'], 'the key already in the environment is not asked for');
+
+  asked.length = 0;
+  assert.deepEqual(await resolveSecretInputs({ env: { APP_PRIVATE_KEY: 'pem' }, ask }),
+    { piKey: '', appKey: 'pem', appId: 'id-from-prompt' });
+  assert.deepEqual(asked, ['piKey', 'appId']);
+});
+
+test('installationIdFrom accepts digits only', () => {
+  assert.equal(installationIdFrom(' 123 '), '123');
+  assert.equal(installationIdFrom('12a'), undefined);
+  assert.equal(installationIdFrom(''), undefined);
+  assert.equal(installationIdFrom(undefined), undefined);
 });

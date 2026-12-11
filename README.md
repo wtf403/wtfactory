@@ -19,10 +19,21 @@ Excalidrop-style: no local server, GitHub is the backend, `gh` CLI does the auth
 ## Commands
 
 ```sh
-npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--namespace ns] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run]
+npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--namespace ns] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run] [--yes]
 npx wtfactory board --owner LOGIN
 npx wtfactory arc --org ORG [--repo OWNER/REPO]
 npx wtfactory doctor
 ```
+
+### Unattended installs
+
+`--yes` never prompts (and never opens a browser): the secrets come from the environment, so a CI job can run end to end.
+
+```sh
+PI_API_KEY=... APP_PRIVATE_KEY=... APP_ID=... APP_INSTALLATION_ID=... \
+  npx wtfactory init OWNER/REPO --yes --pi-base https://gateway.example.com
+```
+
+Any value that is missing is skipped with a warning (set the repo secret later). Without `--yes` the same env vars are still used when present instead of prompting.
 
 Requires: `gh`, `gh extension install github/gh-aw`, `git`, node 18+.
