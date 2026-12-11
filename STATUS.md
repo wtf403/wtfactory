@@ -472,3 +472,23 @@ documented as not worth recovering.
 Note: the report was present in docs/research/ (438 lines, 30 KB, code-cited and cross-referencing the
 other four reports); docs/README.md now indexes it so it is not lost again.
 Files: docs/README.md, STATUS.md, .factory/state.json
+
+### [T-011] Harden template workflow (fail-closed, least privilege)
+Status: IN-PROGRESS (one part shipped, the rest needs a decision)
+Evidence:
+  $ # scratch compile of templates/factory.md after adding the concurrency guard
+  $ gh aw compile
+  ⚠ Compiled 1 workflow: 1 succeeded, 2 warnings
+  $ grep -n -A3 "gh-aw-conclusion-factory" .github/workflows/factory.lock.yml
+  1337:      group: "gh-aw-conclusion-factory-${{ github.event.inputs.issue_number || github.run_id }}"
+  1338:      cancel-in-progress: false
+  1339:      queue: max
+Acceptance: Template uses least-privilege bash/egress allowlists, fails closed when credentials are
+missing, and has a concurrency guard; changes are documented.
+Done: the template now carries the same `concurrency: job-discriminator` guard as this repo's AW.
+Remaining (needs a human decision and a live AW run, not local guesses):
+  - `ignore-if-missing: false` would make the GitHub App mandatory, but `init` explicitly allows
+    skipping it (`--no-app`, optional key prompt). Decide whether wtfactory requires an App.
+  - A narrowed `bash`/`network.allowed` list cannot be validated without running the AW; an
+    under-provisioned allowlist silently breaks the agent at a later step. Needs a real run to test.
+Files: templates/factory.md, STATUS.md, .factory/state.json
