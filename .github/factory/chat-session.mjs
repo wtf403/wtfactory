@@ -223,7 +223,50 @@ export function parseProjectUrl(url) {
 
 /** GraphQL document that reads Status, Priority and open/closed state for every item of one project. */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){items(first:100){nodes{content{... on Issue{number state}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100){nodes{id content{... on Issue{number state}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+}
+
+/** Telemetry fields the controller writes back, by Projects V2 type. */
+export const TELEMETRY_FIELDS = { Attempt: 'NUMBER', PR: 'TEXT', 'Head SHA': 'TEXT', 'Blocker Reason': 'TEXT' };
+
+const CONN = (payload) => payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
+
+/**
+ * The board in one pass: project id, field ids by name, and every item with its
+ * Status, state, Priority and telemetry values ({ id, number, status, state,
+ * priority, attempt, pr, headSha, ciStatus, blockerReason }).
+ */
+export function boardState(payload) {
+  const conn = CONN(payload);
+  const fields = {};
+  for (const f of conn?.fields?.nodes || []) if (f && f.name && f.id) fields[f.name] = f.id;
+  const items = [];
+  for (const node of conn?.items?.nodes || []) {
+    const number = node?.content?.number;
+    if (number === undefined || number === null) continue;
+    const item = {
+      id: node.id || null, number: Number(number), status: null, state: null, priority: null,
+      attempt: 0, pr: null, headSha: null, ciStatus: null, blockerReason: null,
+    };
+    if (node.content.state) item.state = String(node.content.state).toUpperCase();
+    for (const fv of node.fieldValues?.nodes || []) {
+      const name = fv && fv.field && fv.field.name;
+      if (!name) continue;
+      const value = fv.name ?? fv.text ?? fv.number ?? null;
+      switch (name) {
+        case 'Status': item.status = normalizeStatus(value); break;
+        case 'Priority': item.priority = value; break;
+        case 'Attempt': item.attempt = Number(value) || 0; break;
+        case 'PR': item.pr = value; break;
+        case 'Head SHA': item.headSha = value; break;
+        case 'CI Status': item.ciStatus = value; break;
+        case 'Blocker Reason': item.blockerReason = value; break;
+        default: break;
+      }
+    }
+    items.push(item);
+  }
+  return { projectId: conn?.id || null, fields, items };
 }
 
 /** Status of one issue from a Projects V2 items payload (null when absent). */
@@ -241,22 +284,7 @@ export function statusFromProjectItems(payload, issue) {
 
 /** Every board item as { number, status, state, priority }, in board order. */
 export function itemsFromProjectPayload(payload) {
-  const conn = payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
-  const out = [];
-  for (const node of conn?.items?.nodes || []) {
-    const number = node?.content?.number;
-    if (number === undefined || number === null) continue;
-    let status = null;
-    let priority = null;
-    for (const fv of node.fieldValues?.nodes || []) {
-      if (!fv || !fv.field || !fv.name) continue;
-      if (fv.field.name === 'Status') status = normalizeStatus(fv.name);
-      else if (fv.field.name === 'Priority') priority = fv.name;
-    }
-    const state = node.content.state ? String(node.content.state).toUpperCase() : null;
-    out.push({ number: Number(number), status, state, priority });
-  }
-  return out;
+  return boardState(payload).items.map(({ number, status, state, priority }) => ({ number, status, state, priority }));
 }
 
 /** Read every item of the Projects V2 board. Throws when it cannot be read. */
@@ -278,6 +306,65 @@ export function readBoard({ projectUrl, run = ghJson }) {
 /** The next board item a scheduled scan should work on (null when the board is idle). */
 export function scanTarget({ projectUrl, run = ghJson }) {
   return pickScanItem(readBoard({ projectUrl, run }));
+}
+
+/**
+ * Telemetry to write for one dispatch. Attempt always increments. PR and Head
+ * SHA are written when known. A failure records the Blocker Reason; a success
+ * clears it. CI Status is owned by the workflow that runs the checks and Cost is
+ * free-form (documented as TEXT), so the controller writes neither.
+ */
+export function planTelemetry({ item, headSha, prUrl, blockerReason }) {
+  const out = [{ field: 'Attempt', type: 'NUMBER', value: (Number(item?.attempt) || 0) + 1 }];
+  if (headSha) out.push({ field: 'Head SHA', type: 'TEXT', value: headSha });
+  if (prUrl) out.push({ field: 'PR', type: 'TEXT', value: prUrl });
+  if (blockerReason) out.push({ field: 'Blocker Reason', type: 'TEXT', value: blockerReason });
+  else if (item?.blockerReason) out.push({ field: 'Blocker Reason', type: 'TEXT', value: '' });
+  return out;
+}
+
+/** gh argv for one Projects V2 item field update (the value key follows the field type). */
+export function itemFieldArgs({ projectId, itemId, fieldId, type, value }) {
+  const number = type === 'NUMBER';
+  const query = `mutation($p:ID!,$i:ID!,$f:ID!,$v:${number ? 'Float' : 'String'}!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{${number ? 'number' : 'text'}:$v}}){projectV2ItemFieldValue{__typename}}}`;
+  return ['api', 'graphql', '-f', `query=${query}`, '-f', `p=${projectId}`, '-f', `i=${itemId}`, '-f', `f=${fieldId}`,
+    number ? '-F' : '-f', `v=${value}`];
+}
+
+/**
+ * Write the dispatch telemetry back to the board item. Best effort: telemetry
+ * must never break a dispatch, so a read or write failure is logged and
+ * swallowed. Fields the board does not have are skipped, never created.
+ */
+export function writeTelemetry({ projectUrl, issue, headSha, prUrl, blockerReason, run = ghJson, log = (m) => console.error(m) }) {
+  try {
+    const coords = parseProjectUrl(projectUrl);
+    if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+    const payload = run([
+      'api', 'graphql',
+      '-f', `query=${boardStatusQuery(coords.kind)}`,
+      '-f', `owner=${coords.owner}`,
+      '-F', `num=${coords.number}`,
+    ]);
+    if (payload && payload.errors && payload.errors.length) {
+      throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+    }
+    const state = boardState(payload);
+    const item = state.items.find((i) => i.number === Number(issue));
+    if (!item || !item.id || !state.projectId) return [];
+    const written = [];
+    for (const update of planTelemetry({ item, headSha, prUrl, blockerReason })) {
+      const fieldId = state.fields[update.field];
+      if (!fieldId) continue;
+      const r = run(itemFieldArgs({ projectId: state.projectId, itemId: item.id, fieldId, type: update.type, value: update.value }));
+      if (r && r.errors && r.errors.length) throw new Error(r.errors.map((e) => e.message || String(e)).join('; '));
+      written.push(update.field);
+    }
+    return written;
+  } catch (e) {
+    log(`telemetry: ${e.message}`);
+    return [];
+  }
 }
 
 /**
@@ -380,9 +467,11 @@ function main() {
   const harness = env.FACTORY_HARNESS || 'codex';
   const model = env.FACTORY_MODEL || '';
   const repo = env.GITHUB_REPOSITORY || '';
+  const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
   let number = env.FACTORY_NUMBER || env.FACTORY_ISSUE || '';
   let status = env.FACTORY_STATUS || '';
   let headSha = env.FACTORY_HEAD_SHA || '';
+  let prUrl = '';
 
   if (has('--print-thread')) {
     console.log(threadName(repo, number, harness));
@@ -390,7 +479,6 @@ function main() {
   }
   // Scheduled scan: no item was named, so pick the next one off the board.
   if (!number && has('--scan')) {
-    const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
     if (!projectUrl) throw new Error('--scan needs PROJECT_URL (the Projects V2 board URL)');
     const picked = scanTarget({ projectUrl, run: ghJson });
     if (!picked) {
@@ -421,7 +509,6 @@ function main() {
   // The board is the control plane: resolve Status from Projects V2 unless a
   // phase hint was passed. Fail closed and visibly when the board cannot be read.
   if (!status) {
-    const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
     let failure = '';
     if (!projectUrl) {
       failure = `No board status for #${number}: set PROJECT_URL (or pass a phase hint).`;
@@ -457,8 +544,9 @@ function main() {
   // exists, so a new push re-arms the claim instead of blocking forever.
   if (!headSha) {
     try {
-      const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--json', 'headRefOid']) || [];
+      const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--json', 'headRefOid,url']) || [];
       if (prs[0] && prs[0].headRefOid) headSha = prs[0].headRefOid;
+      if (prs[0] && prs[0].url) prUrl = prs[0].url;
     } catch { /* no pull request yet */ }
   }
   const currentKey = claimKey({ repo, number, headSha, harness, phase: status });
@@ -493,7 +581,14 @@ function main() {
       ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', releaseComment(currentKey, kind)]);
       // Leave the remedy where a human will actually see it.
       ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', dispatchRemedy(kind)]);
+      if (projectUrl) writeTelemetry({ projectUrl, issue: number, headSha, prUrl, blockerReason: kind });
       throw new Error(kind + ': ' + dispatchRemedy(kind));
+    }
+    // Write-back telemetry: the board fields exist for humans reading the
+    // board, so record the attempt (and what is known about the delivery).
+    if (projectUrl) {
+      const wrote = writeTelemetry({ projectUrl, issue: number, headSha, prUrl });
+      if (wrote.length) console.log(`telemetry: wrote ${wrote.join(', ')}`);
     }
   } else {
     console.log(`dry dispatch (no --dispatch): gh ${args.join(' ')}`);
