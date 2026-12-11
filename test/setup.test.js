@@ -15,6 +15,7 @@ import {
   askPrompt,
   installationIdFrom,
   resolveSecretInputs,
+  initSummary,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -277,4 +278,24 @@ test('installationIdFrom accepts digits only', () => {
   assert.equal(installationIdFrom('12a'), undefined);
   assert.equal(installationIdFrom(''), undefined);
   assert.equal(installationIdFrom(undefined), undefined);
+});
+
+test('initSummary reports what was installed and what is still missing', () => {
+  const done = initSummary({
+    repo: 'o/r',
+    boardUrl: 'https://github.com/users/o/projects/1',
+    branch: 'factory/setup',
+    pr: 'https://github.com/o/r/pull/7',
+    runnerLabel: 'arc-factory',
+    namespace: 'arc-runners',
+    secrets: { openai: true, appPrivateKey: false },
+  });
+  assert.ok(done.some((l) => l.includes('pull/7')));
+  assert.ok(done.some((l) => /OPENAI_API_KEY:\s+set/.test(l)));
+  assert.ok(done.some((l) => /APP_PRIVATE_KEY:\s+NOT set/.test(l)));
+  assert.ok(done.some((l) => /Next:/.test(l)));
+
+  const dry = initSummary({ repo: 'o/r', boardUrl: 'b', branch: 'factory/setup', runnerLabel: 'r', namespace: 'ns', dry: true });
+  assert.ok(dry.some((l) => /dry run: no PR/.test(l)));
+  assert.ok(dry.some((l) => /nothing was changed/.test(l)));
 });

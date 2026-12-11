@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 20,
-  "last_cycle_at": "2026-12-11T17:34:00.000Z",
-  "last_task": "T-033",
+  "cycle": 21,
+  "last_cycle_at": "2026-12-11T17:48:00.000Z",
+  "last_task": "T-034",
   "backlog": [
     {
       "id": "T-001",
@@ -513,6 +513,22 @@
       ],
       "notes": "arc --help prints the option list and exits 0 (without --org it is still exit 1); doctor --repo claim replaced with doctor + board settings pointer; Excalidrop line removed; test/cli.test.js spawns the CLI for both arc paths. npm test 92/92.",
       "updated_at": "2026-12-11T17:34:00.000Z"
+    },
+    {
+      "id": "T-034",
+      "title": "Print an end-of-run install summary",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "status": "done",
+      "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
+      "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "initSummary() builds the checklist (repo, board, setup PR/branch, runner+namespace, secrets set/not set, next steps); cmdInit prints it after the runner step and as 'Partial install' before rethrowing a later failure; stepVarsSecrets returns which secrets it wrote. npm test 93/93, dry run exit 0.",
+      "updated_at": "2026-12-11T17:48:00.000Z"
     }
   ],
   "last_checks": {
