@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 46,
-  "last_cycle_at": "2026-12-11T21:20:00.000Z",
-  "last_task": "T-059",
+  "cycle": 47,
+  "last_cycle_at": "2026-12-11T17:25:00.000Z",
+  "last_task": "T-060",
   "backlog": [
     {
       "id": "T-001",
@@ -927,6 +927,23 @@
       ],
       "notes": "Template + repo workflow step 4 now specify the PR body (Merge risk line, least confident part, production failure mode, unverified assumptions). lib/board.js creates Merge Risk (MERGE_RISKS); board-sync.mjs parses a labeled line only and writes the option id on PR events. npm test 148/148, gh aw compile 0 warnings.",
       "updated_at": "2026-12-11T21:20:00.000Z"
+    },
+    {
+      "id": "T-060",
+      "title": "Gate delivery pull requests on a repository policy file",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/ANALYSIS.md roadmap Phase 2 item 2",
+      "status": "done",
+      "why": "The roadmap's policy-gating item was unimplemented: merge-risk was recorded on the board but nothing decided which pull requests may proceed without a human, so every PR either needed a person or was merged blind.",
+      "acceptance": "A PR outside the repo policy's auto-approval boundaries moves to Review with the reason recorded, and a repo with no policy file keeps working with documented defaults.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/board-sync.mjs",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "board-sync.mjs reads .github/factory-policy.yml (parsePolicy/matchesPath/policyReview): max merge risk, max changed lines and protected paths; a violating PR goes to Review and Blocker Reason, a stale policy blocker is cleared, an unreadable file list fails closed. Installer writes the default policy only when the target repo has none. npm test 155/155, init dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:25:00.000Z"
     }
   ],
   "last_checks": {

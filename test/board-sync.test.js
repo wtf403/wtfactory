@@ -7,6 +7,12 @@ import {
   ciStatus,
   mergeRiskFrom,
   MERGE_RISKS,
+  DEFAULT_POLICY,
+  parsePolicy,
+  loadPolicy,
+  matchesPath,
+  policyReview,
+  listChangedFiles,
   linkedNumbers,
   prNumberFromUrl,
   prItemNumber,
@@ -18,6 +24,7 @@ import {
   textArgs,
   syncBoard,
 } from '../.github/factory/board-sync.mjs';
+import { readFileSync } from 'node:fs';
 import { CI_STATUSES as CI_STATUS_OPTIONS } from '../lib/board.js';
 
 test('normalizeStatus matches board columns case- and space-insensitively', () => {
@@ -69,6 +76,80 @@ test('planSync records the Merge Risk grade from a pull request body', () => {
   assert.deepEqual(planSync({ item: { ...item, mergeRisk: 'High' }, event: 'pull_request', action: 'opened', mergeRisk: 'High' }).updates, [], 'no rewrite of the same grade');
   assert.deepEqual(planSync({ item, event: 'issues', action: 'closed', mergeRisk: 'High' }).updates.filter((u) => u.field === 'Merge Risk'), [], 'only a pull request carries a grade');
   assert.deepEqual(planSync({ item, event: 'pull_request', action: 'opened' }).updates, [], 'an ungraded body writes nothing');
+});
+
+test('parsePolicy reads the documented subset and keeps defaults for junk', () => {
+  const p = parsePolicy(`
+# comment
+auto_approve:
+  max_merge_risk: medium
+  max_changed_lines: 40
+protected_paths:
+  - lib/auth/
+  - "database/migrations/"
+`);
+  assert.equal(p.maxMergeRisk, 'Medium');
+  assert.equal(p.maxChangedLines, 40);
+  assert.deepEqual(p.protectedPaths, ['lib/auth/', 'database/migrations/']);
+
+  const junk = parsePolicy('auto_approve:\n  max_merge_risk: extreme\n  max_changed_lines: lots\nprotected_paths: nope');
+  assert.equal(junk.maxMergeRisk, DEFAULT_POLICY.maxMergeRisk, 'an unknown grade never widens the policy');
+  assert.equal(junk.maxChangedLines, DEFAULT_POLICY.maxChangedLines);
+  assert.deepEqual(junk.protectedPaths, []);
+  assert.deepEqual(parsePolicy(''), { ...DEFAULT_POLICY, protectedPaths: [] });
+});
+
+test('the shipped policy files parse to the dark-factory defaults', () => {
+  assert.deepEqual(loadPolicy('.'), { maxMergeRisk: 'High', maxChangedLines: 1500, protectedPaths: [] });
+  const tpl = parsePolicy(readFileSync('templates/factory-policy.yml', 'utf8'));
+  assert.deepEqual(tpl, { maxMergeRisk: 'High', maxChangedLines: 1500, protectedPaths: [] });
+});
+
+test('matchesPath handles directory prefixes, exact files and globs', () => {
+  assert.ok(matchesPath('lib/auth/token.js', 'lib/auth/'));
+  assert.ok(!matchesPath('lib/author/x.js', 'lib/auth/'), 'a prefix is a path segment, not a string prefix');
+  assert.ok(matchesPath('lib/auth', 'lib/auth/'));
+  assert.ok(matchesPath('package.json', 'package.json'));
+  assert.ok(matchesPath('a/b/c.md', 'a/**/*.md'));
+  assert.ok(matchesPath('a/c.md', 'a/**/*.md'), '**/ matches zero directories');
+  assert.ok(matchesPath('a/b/x.js', 'a/*/x.js'));
+  assert.ok(!matchesPath('a/b/c/x.js', 'a/*/x.js'));
+  assert.ok(!matchesPath('', 'lib/auth/'));
+});
+
+test('policyReview flags risk, size, protected paths and an unreadable file list', () => {
+  const policy = { maxMergeRisk: 'Medium', maxChangedLines: 100, protectedPaths: ['lib/auth/'] };
+  assert.equal(policyReview({ policy, mergeRisk: 'Low', changedLines: 10, files: ['src/a.js'] }).required, false);
+  assert.match(policyReview({ policy, mergeRisk: 'High' }).reasons.join(' '), /merge risk High exceeds Medium/);
+  assert.match(policyReview({ policy, changedLines: 101 }).reasons.join(' '), /101 changed lines exceeds 100/);
+  assert.match(policyReview({ policy, files: ['lib/auth/token.js'] }).reasons.join(' '), /protected path lib\/auth\/token\.js/);
+  assert.match(policyReview({ policy, filesError: 'gh failed' }).reasons.join(' '), /could not be read: gh failed/);
+});
+
+test('planSync sends a pull request outside the policy to Review', () => {
+  const policy = { maxMergeRisk: 'Low', maxChangedLines: 100, protectedPaths: [] };
+  const item = { id: 'i', number: 1, status: 'TODO', blockerReason: null };
+  const out = planSync({ item, event: 'pull_request', action: 'opened', mergeRisk: 'High', policy });
+  assert.deepEqual(out.updates, [
+    { field: 'Merge Risk', value: 'High' },
+    { field: 'Blocker Reason', value: 'policy: human review required (merge risk High exceeds Low)' },
+    { field: 'Status', value: 'Review' },
+  ]);
+  assert.match(out.notes.join(' '), /human review required/);
+
+  const ok = planSync({ item: { ...item, blockerReason: 'policy: old' }, event: 'pull_request', action: 'opened', mergeRisk: 'Low', policy });
+  assert.deepEqual(ok.updates, [
+    { field: 'Merge Risk', value: 'Low' },
+    { field: 'Blocker Reason', value: '' },
+    { field: 'Status', value: 'Test' },
+  ]);
+});
+
+test('listChangedFiles reads one file per line', () => {
+  const calls = [];
+  const files = listChangedFiles('o/r', 12, (args) => { calls.push(args.join(' ')); return 'a.js\nb/c.md\n\n'; });
+  assert.deepEqual(files, ['a.js', 'b/c.md']);
+  assert.match(calls[0], /repos\/o\/r\/pulls\/12\/files/);
 });
 
 test('planSync only moves forward (regression: F6)', () => {
@@ -124,9 +205,11 @@ test('prNumberFromUrl reads the PR number', () => {
 test('eventInfo normalizes the GitHub event payload', () => {
   const pr = eventInfo({
     action: 'closed',
-    pull_request: { number: 4, merged: true, html_url: 'https://github.com/o/r/pull/4', title: 't', body: 'Merge risk: Medium' },
+    pull_request: { number: 4, merged: true, additions: 12, deletions: 3, changed_files: 2, html_url: 'https://github.com/o/r/pull/4', title: 't', body: 'Merge risk: Medium' },
   }, 'pull_request');
   assert.equal(pr.mergeRisk, 'Medium');
+  assert.equal(pr.changedLines, 15);
+  assert.equal(pr.changedFiles, 2);
   assert.equal(pr.event, 'pull_request');
   assert.equal(pr.action, 'closed');
   assert.equal(pr.merged, true);
@@ -165,7 +248,7 @@ test('parseBoard reads field option ids and item telemetry', () => {
   assert.equal(board.projectId, 'P1');
   assert.equal(board.fields.Status.options.Test, 'O1');
   assert.equal(board.fields['CI Status'].id, 'F2');
-  assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing', mergeRisk: null });
+  assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing', mergeRisk: null, blockerReason: null });
 });
 
 test('field mutations use the option id for a single select and text for a text field', () => {
@@ -182,10 +265,11 @@ test('syncBoard writes the forward Status and the CI Status as single selects', 
     data: { user: { projectV2: {
       id: 'P1',
       fields: { nodes: [
-        { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }] },
+        { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }, { id: 'O6', name: 'Review' }] },
         { id: 'F2', name: 'CI Status', options: [{ id: 'O3', name: 'passed' }, { id: 'O4', name: 'failed' }] },
         { id: 'F3', name: 'PR' },
         { id: 'F4', name: 'Merge Risk', options: [{ id: 'O5', name: 'High' }] },
+        { id: 'F5', name: 'Blocker Reason' },
       ] },
       items: { nodes: [{ id: 'I1', content: { number: 5, labels: { nodes: [] } }, fieldValues: { nodes: [
         { name: 'Test', field: { name: 'Status' } },
@@ -216,6 +300,21 @@ test('syncBoard writes the forward Status and the CI Status as single selects', 
   assert.deepEqual(risk.written, ['Merge Risk=High']);
   assert.match(calls.at(-1), /singleSelectOptionId/);
   assert.match(calls.at(-1), /v=O5/);
+
+  // Outside the policy: Status goes to Review, and the reason is text telemetry.
+  const policed = syncBoard({
+    projectUrl: 'https://github.com/users/o/projects/2',
+    info: { event: 'pull_request', action: 'opened', prNumber: 41, mergeRisk: 'High' },
+    policy: { maxMergeRisk: 'Low', maxChangedLines: 1000, protectedPaths: [] },
+    run,
+    log: () => {},
+  });
+  assert.deepEqual(policed.written, [
+    'Merge Risk=High',
+    'Blocker Reason=policy: human review required (merge risk High exceeds Low)',
+    'Status=Review',
+  ]);
+  assert.match(calls.at(-1), /v=O6/);
 });
 
 test('syncBoard surfaces a GraphQL error instead of writing nothing silently', () => {

@@ -1,0 +1,22 @@
+# factory-policy.yml — auto-approval boundaries for the factory board sync.
+#
+# board-sync.mjs reads this file on every delivery event. A pull request that
+# falls outside these boundaries is moved to Review instead of Test, and the
+# reason is written to the Blocker Reason field, so a human sees it before the
+# merge. The defaults are autonomy-first: a dark factory merges everything it
+# can verify. Tighten them per repository.
+
+version: 1
+
+auto_approve:
+  # Highest merge-risk grade that may proceed without a human.
+  max_merge_risk: High          # Low | Medium | High
+  # Largest pull request (added + removed lines) that may proceed.
+  max_changed_lines: 1500
+
+# Any file under these paths always needs a human, whatever the grade.
+# Directory prefixes (trailing /), exact files and * / ** globs are supported.
+protected_paths: []
+#  - lib/auth/
+#  - database/migrations/
+#  - .github/workflows/release.yml

@@ -24,6 +24,8 @@ import {
   setupCommitPaths,
   planAdmissionLabel,
   stepAdmissionLabel,
+  POLICY_PATH,
+  policyFileBody,
   stepApp,
   stepVarsSecrets,
 } from '../lib/setup.js';
@@ -481,4 +483,12 @@ test('the install creates the admission label once (regression: F5 follow-up)', 
   const dryCalls = [];
   await stepAdmissionLabel({ repo: 'o/r', dry: true, run: (a) => { dryCalls.push(a); return { status: 0, stdout: '', stderr: '' }; } });
   assert.equal(dryCalls.length, 0, 'a dry run writes nothing');
+});
+
+test('the installer ships a default policy file', () => {
+  assert.equal(POLICY_PATH, '.github/factory-policy.yml');
+  const body = policyFileBody();
+  assert.match(body, /max_merge_risk: High/);
+  assert.match(body, /max_changed_lines: 1500/);
+  assert.match(body, /protected_paths:/);
 });
