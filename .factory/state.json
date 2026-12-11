@@ -3,8 +3,8 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 10,
-  "last_cycle_at": "2026-12-11T11:21:50.911Z",
+  "cycle": 11,
+  "last_cycle_at": "2026-12-11T11:31:04.001Z",
   "last_task": "T-011",
   "backlog": [
     {
@@ -208,13 +208,15 @@
       "priority": "P2",
       "phase": 4,
       "source": "docs/ANALYSIS.md, research reports",
-      "status": "open",
+      "status": "done",
       "why": "docs/ANALYSIS.md marks subsystems Covered where only a template exists, and docs/README.md does not index docs/research/.",
       "acceptance": "Each 'Covered' claim is backed by code or downgraded; docs/README.md indexes the research reports; README commands match the CLI.",
       "verify": [
         "grep -n 'Covered' docs/ANALYSIS.md",
         "node bin/wtfactory.js --help"
-      ]
+      ],
+      "notes": "ANALYSIS.md: status legend added; the two overstated Covered rows (#8 execution environments, #10 implementation) downgraded to Partial with file evidence; #7 kept Covered with code citations; #9 gap updated. docs/README.md indexes docs/research/ and uses relative links (the file:// absolute local paths are gone); README commands include --pi-base.",
+      "updated_at": "2026-12-11T11:30:58.723Z"
     },
     {
       "id": "T-014",
@@ -222,12 +224,14 @@
       "priority": "P2",
       "phase": 4,
       "source": "cross-chat log factory_docs-8d817827.log",
-      "status": "open",
+      "status": "done",
       "why": "The fifth research chat produced no report; architecture/orchestration/quality evidence is only partly covered by docs/ANALYSIS.md.",
       "acceptance": "docs/research/factory-docs.md exists with real citations, or the gap is explicitly documented as not worth recovering.",
       "verify": [
         "ls -la docs/research/"
-      ]
+      ],
+      "notes": "docs/research/factory-docs.md exists (438 lines, 30 KB) with code citations and cross-references; docs/README.md now indexes it.",
+      "updated_at": "2026-12-11T11:30:58.723Z"
     },
     {
       "id": "T-015",

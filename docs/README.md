@@ -41,8 +41,21 @@ download it from [darkfactory.dev](https://darkfactory.dev) and replace the dire
 
 ## Key Document Links
 
-- [Complete Gap Analysis & Roadmap for wtfactory](file:///Users/wtf403/repos/wtfactory/docs/ANALYSIS.md)
-- [Factory Atlas Subsystems Index](file:///Users/wtf403/repos/wtfactory/docs/darkfactory/factory/INDEX.md)
-- [Blog Essays Index](file:///Users/wtf403/repos/wtfactory/docs/darkfactory/blog/INDEX.md)
-- [Daily Newsletter Editions Index](file:///Users/wtf403/repos/wtfactory/docs/darkfactory/news/INDEX.md)
-- [Dark Factory Glossary](file:///Users/wtf403/repos/wtfactory/docs/darkfactory/glossary.md)
+- [Complete Gap Analysis & Roadmap for wtfactory](ANALYSIS.md)
+- [Factory Atlas Subsystems Index](darkfactory/factory/INDEX.md)
+- [Blog Essays Index](darkfactory/blog/INDEX.md)
+- [Daily Newsletter Editions Index](darkfactory/news/INDEX.md)
+- [Dark Factory Glossary](darkfactory/glossary.md)
+
+## Research Reports
+
+Empirical audits of this repository's factory layers; they are the evidence behind `ANALYSIS.md`.
+
+- [installer-flow.md](research/installer-flow.md) — `init` end to end, from preflight to the setup PR.
+- [github-layer.md](research/github-layer.md) — `gh` CLI usage, auth, and the App/board API paths.
+- [board-layer.md](research/board-layer.md) — Projects V2 board, controller, claims and steering.
+- [arc-runner.md](research/arc-runner.md) — ARC scale-set generation and the runner install steps.
+- [factory-docs.md](research/factory-docs.md) — documentation/corpus consistency for the factory docs.
+
+These reports are evidence: they describe the tree as it was when written and are not rewritten when
+code changes. `ANALYSIS.md` and `STATUS.md` track what is still true.
