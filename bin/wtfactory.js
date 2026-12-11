@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // npx wtfactory — install the factory (App + board + AW + runner) into any repo.
+import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
 import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner } from '../lib/setup.js';
-import { DEFAULT_APP_SLUG, manifestInstallHint } from '../lib/app.js';
+import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
 
-const VERSION = '0.1.0';
+// Single source of truth: the version shipped in package.json.
+const VERSION = createRequire(import.meta.url)('../package.json').version;
 const s = clack;
 
 function help() {
@@ -14,7 +16,7 @@ function help() {
 Usage:
   npx wtfactory init OWNER/REPO [options]   full setup: App → board → AW → vars/secrets → runner
   npx wtfactory board --owner LOGIN          create Projects board only
-  npx wtfactory arc --org ORG                print ARC install + write arc-scaleset.yaml
+  npx wtfactory arc --org ORG [--runner label]  print ARC install + write arc-scaleset.yaml
   npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth)
 
 init options:
@@ -77,11 +79,12 @@ async function cmdBoard() {
 async function cmdArc() {
   const org = flag('org');
   if (!org) { console.error('Usage: npx wtfactory arc --org ORG'); process.exit(1); }
+  const label = flag('runner', 'arc-factory');
   s.intro('wtfactory arc');
   const { writeScaleSet, helmInstructions } = await import('../lib/arc.js');
-  const p = writeScaleSet(process.cwd(), { githubConfigUrl: `https://github.com/${org}` });
+  const p = writeScaleSet(process.cwd(), { githubConfigUrl: `https://github.com/${org}`, setName: label });
   s.log.success(`Wrote ${p}`);
-  console.log('\n' + helmInstructions('arc-factory'));
+  console.log('\n' + helmInstructions(label));
   s.outro('Done');
 }
 
@@ -102,7 +105,7 @@ async function cmdInit() {
   if (missing.length) { s.log.error(`Missing: ${missing.join(', ')}`); process.exit(1); }
   if (!repoExists(repo)) {
     s.log.error(`Repo not found: ${repo}`);
-    console.log(manifestInstallHint());
+    s.log.message('Create the repository first (or check the owner/name), then re-run.');
     process.exit(1);
   }
   const owner = repo.split('/')[0];
@@ -122,8 +125,7 @@ async function cmdInit() {
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, dry });
-  if (!dry && label && label !== opts.runnerLabel) s.log.warn(`Runner label differs (${label}); update runs-on in a follow-up or re-run with --runner ${label}`);
+  const label = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }

@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-11-26T02:23:36.567Z",
+  "collections": {
+    "glossary": {
+      "count": 327
+    },
+    "graph": {
+      "node_count": 791,
+      "edge_count": 2279
+    },
+    "blog": {
+      "count": 9
+    },
+    "factory": {
+      "count": 21
+    },
+    "news": {
+      "count": 425
+    },
+    "stories": {
+      "count": 681
+    },
+    "thread_watches": {
+      "count": 32
+    }
+  },
+  "news_analysis": {
+    "total_editions": 425,
+    "total_stories": 681
+  }
+}

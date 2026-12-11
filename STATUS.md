@@ -1,0 +1,368 @@
+# wtfactory STATUS
+
+Last updated: 2026-12-11 (cycle 8: T-008, T-009, T-012, T-006 done)
+Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
+
+## 1. Verified project snapshot
+
+- Branch `main`, HEAD `748a5f7` (release v0.1.7). Working tree is dirty: `bin/wtfactory.js` modified;
+  untracked `.factory/`, `.github/workflows/pages.yml`, `FACTORY_GOAL.md`, `STATUS.md`,
+  `ai-software-factory/`, `docs/`, `scripts/`, `storybook/`, `www/`.
+- `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test "test/**/*.test.js"`, 25 tests):
+  setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
+  claim acquire/release/TTL and trust, and the ARC scale-set rendering, plus the syntax checks
+  (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
+  `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
+  vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
+  T-007, T-008, T-009 and T-012 in section 6.
+- `node bin/wtfactory.js --version` prints `0.1.7`, read from `package.json` (`createRequire`), so the CLI
+  and package version cannot drift again. See the T-002 entry in section 6.
+- `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git).
+- `node bin/wtfactory.js init wtf403/wtfactory --dry-run` → exits 0 and prints the full plan. The runner
+  section pins `runnerScaleSetName` to the workflow label, omits `runnerGroup` unless explicitly
+  requested, and prints the `kubectl create secret arc-github-secret` step (T-007). The shipped AW now
+  sets `run-name: factory #<issue>` so the controller's live-run check can match a dispatched run
+  (T-008). The default model gateway is still plaintext `http://77.110.124.102:8081` (T-010) and the
+  helm `--set githubConfigUrl` still shows a literal `<OWNER>` placeholder (A4).
+  Note: during the cycle-6 brief a transient GitHub API 504 made this check fail (`Repo not found`);
+  re-running it minutes later passed with exit 0.
+- `npm test` covers the setup PR step, `defaultBranch()` and ARC scale-set rendering behaviourally (13 node:test cases).
+
+## 2. Research chat salvage
+
+Five research chats were spawned 2026-12-11. Four produced substantial reports (1,434 lines total)
+under `docs/research/`; the fifth ("factory docs") produced nothing.
+
+| Chat | Output | State |
+|---|---|---|
+| installer flow | `docs/research/installer-flow.md` (313 lines) | finished, useful |
+| github layer | `docs/research/github-layer.md` (302 lines) | finished, useful |
+| board layer | `docs/research/board-layer.md` (399 lines) | finished, useful |
+| arc runner | `docs/research/arc-runner.md` (420 lines) | finished, useful |
+| factory docs | `docs/research/factory-docs.md` (438 lines) | present; used by cycle 1 (T-001) |
+
+`docs/research/*.md` is untracked and not listed in `docs/README.md`. No commits were made by the chats.
+
+## 3. Consolidated P0 findings (deduplicated across reports)
+
+Installer / GitHub layer:
+- `have()` in `lib/gh.js` is no longer shell-dependent → **FIXED (T-003)**: resolves executables against
+  `PATH` with `fs.accessSync(X_OK)` on POSIX and `where` (no `-v`) on Windows.
+- `gh pr create` prints a URL, but `lib/setup.js:88-90` parses it as JSON → `init` throws after creating the PR.
+  → **FIXED (T-004)**: the PR step now uses `gh()` text output (`openSetupPr`/`prUrlFrom`) and a stubbed-gh
+  regression test runs in `npm test`.
+- `defaultBranch()` in `lib/gh.js` no longer JSON-parses a `--jq` string → **FIXED (T-005)**: it reads
+  `defaultBranchRef.name` from the JSON object; live check `defaultBranch('cli/cli')` → `trunk`.
+- `--version` was hardcoded `0.1.0` (`bin/wtfactory.js:8`) → **FIXED (T-002)**: now read from `package.json`.
+- The App-creation hint now resolves the manifest page shipped inside the package
+  (`templates/agent-factory/create-app.html`), and `init` checks `repoExists` before printing any App
+  hint → **FIXED (T-006)**.
+- Default App slug `wtfactory` is the maintainer's App; no ownership check.
+- Default model gateway is plaintext HTTP to a hard-coded public IP.
+- Session controller installed into target repos: still open (T-015), but the controller itself now
+  reads the board, honours claim release and TTL, and filters untrusted commenters (T-008, T-009).
+
+ARC runner:
+- Default runner group is the scale-set name (`arc-factory`), which normally does not exist → registration fails.
+  → **FIXED (T-007)**: `runnerGroup` is omitted unless explicitly passed; ARC then joins `Default`.
+- `arc-github-secret` is referenced but never created. → **FIXED (T-007)**: the YAML header and the helm
+  instructions now document the exact `kubectl create secret` command (chart does not create it).
+- Workflow label and scale-set name can drift (`init --runner foo` writes `runs-on: foo`, scale set stays `arc-factory`).
+  → **FIXED (T-007)**: `runnerScaleSetName` is pinned to `--runner`, the drifting interactive prompt is gone, and a test asserts `runs-on` equals `runnerScaleSetName`.
+- Remaining: helm `--set githubConfigUrl` placeholder `<OWNER>` (A4), privileged dind pod (A6).
+
+Board layer:
+- Controller now reads the board Status (Projects V2 GraphQL) when no phase hint is given, fails
+  closed with an issue comment and non-zero exit when it cannot, claims only on `--dispatch`,
+  releases the claim when dispatch fails, and uses a 2h TTL → **FIXED (T-008)**. The AW sets
+  `run-name` so live-run detection can match.
+- `chat-session.mjs` now filters comments by `author_association` (OWNER/MEMBER/COLLABORATOR) or a
+  bot allowlist before steering or claiming → **FIXED (T-009)**.
+
+Docs:
+- `docs/ANALYSIS.md` marks subsystems "Covered" (e.g. execution environments) where the research reports
+  show only a template exists. Docs do not match code.
+- The fifth research report (architecture/orchestration/quality) is missing; `docs/ANALYSIS.md` covers part of it.
+
+## 4. Can this run fully autonomously yet?
+
+Partially. The loop can run unattended for local, verifiable work (npm test, syntax checks, unit tests,
+dry-run installer, docs), which is most P0/P1 items. It must stop and ask for anything touching the live
+GitHub App/board, a Kubernetes cluster, credentials, or irreversible external state. There are also no
+behavioural tests yet, so the manager's first job includes building the verification it will rely on.
+
+## 5. Next task
+
+Chosen by the manager: see `node scripts/factory-manager.mjs`. Next top item is **T-010** (P1):
+remove the plaintext-HTTP default model gateway.
+
+## 6. Task log
+
+### [T-001] Restore npm test (missing scripts/parse-darkfactory.mjs)
+Status: DONE
+Evidence:
+  $ npm test
+  > wtfactory@0.1.7 test
+  > node --check bin/wtfactory.js && node --check lib/gh.js && node --check lib/board.js && node --check lib/app.js && node --check lib/arc.js && node --check lib/setup.js && echo OK
+  OK
+  (exit 0)
+
+  $ node scripts/factory-manager.mjs   # checks section
+  - PASS npm test
+Acceptance: npm test exits 0. Chosen fix branch (b) from docs/research/factory-docs.md §D1:
+the corpus is vendored, so `docs:sync` was deleted, the `--check scripts/parse-darkfactory.mjs`
+segment was removed from `test`, and `docs/README.md` documents `docs/darkfactory/` as a read-only
+snapshot instead of advertising the sync command and its flags. `node --check
+scripts/parse-darkfactory.mjs` no longer applies because the script is not referenced anywhere
+(outside research reports, which are evidence and were not rewritten).
+Files: package.json, docs/README.md, STATUS.md, .factory/state.json
+
+### [T-002] Single-source the CLI version
+Status: DONE
+Evidence:
+  $ node --check bin/wtfactory.js
+  syntax OK
+
+  $ node bin/wtfactory.js --version && node -p "require('./package.json').version"
+  0.1.7
+  0.1.7
+
+  $ cd /tmp && node /Users/wtf403/repos/wtfactory/bin/wtfactory.js --version   # resolves from module dir, not cwd
+  0.1.7
+
+  $ npm test
+  > wtfactory@0.1.7 test
+  > node --check bin/wtfactory.js && ... && echo OK
+  OK   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+Acceptance: `node bin/wtfactory.js --version` prints the version read from package.json (0.1.7).
+Fix: replaced `const VERSION = '0.1.0'` with `createRequire(import.meta.url)('../package.json').version`;
+`--help` also shows v0.1.7.
+Files: bin/wtfactory.js, STATUS.md, .factory/state.json
+
+Note (cycle 2): T-001 was completed by a concurrent factory-manager cycle at 2026-12-11T10:21Z before
+this cycle acted; `npm test` was re-verified green here rather than redone.
+
+### [T-003] Fix have() portability (Linux dead on arrival)
+Status: DONE
+Evidence:
+  $ node --check lib/gh.js
+  syntax OK
+
+  $ node -e "import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))"
+  true false
+
+  $ # simulated Linux-like PATH (a fake bin dir containing only an executable `gh`, no /usr/bin)
+  $ env PATH="$FAKE" node -e "..."   # old probe: spawnSync('command', ['-v','gh'])
+  old probe status: null
+  $ env PATH="$FAKE" node --input-type=module -e "import { have } from '.../lib/gh.js'; ..."
+  have(gh): true | have(nonexistent): false
+
+  $ npm test
+  > wtfactory@0.1.7 test
+  > node --check ... && echo OK
+  OK   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0)
+Acceptance: have() works on Linux and macOS without relying on /usr/bin/command; an existing binary
+returns true and a missing one false. The old `command -v` probe returns status `null` (not found) when
+`command` is not on PATH, while the new PATH lookup finds `gh` in the same environment.
+Fix: on POSIX, split `PATH` and `fs.accessSync(join(dir, cmd), X_OK)`; on Windows, `where` without `-v`
+(`where -v` was also invalid). Commands containing `/` are checked directly.
+Files: lib/gh.js, STATUS.md, .factory/state.json
+
+### [T-004] Stop parsing `gh pr create` URL as JSON
+Status: DONE
+Evidence:
+  $ node --check lib/setup.js
+  syntax OK
+
+  $ npm test
+  > wtfactory@0.1.7 test
+  > node --check bin/wtfactory.js && ... && node --test "test/**/*.test.js"
+  ✔ prUrlFrom reads the plain-text URL gh pr create prints (0.620334ms)
+  ✔ prUrlFrom tolerates progress lines before the URL (0.141625ms)
+  ✔ prUrlFrom rejects output with no PR URL (0.257208ms)
+  ✔ openSetupPr treats gh output as text (regression: I-2) (0.546417ms)
+  ✔ openSetupPr surfaces a gh failure with stderr (0.098541ms)
+  ℹ tests 5 · pass 5 · fail 0
+  (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+Acceptance: setup PR step treats `gh pr create` output as text and does not throw; covered by a unit test
+with a stubbed gh.
+Fix: added `prUrlFrom(stdout)` (picks the `.../pull/<n>` URL line, throws a clear error when absent) and
+`openSetupPr({repo,branch,base,boardUrl,run=gh})` in lib/setup.js; stepWorkflows calls it instead of
+`ghJson(['pr','create',...])` and logs the URL string. New `test/setup.test.js` stubs `run` (plain-text URL,
+failure with stderr) and asserts `--json` is never passed. `npm test` now runs `node --test "test/**/*.test.js"`
+(scoped: a bare `node --test` also discovers `storybook/test/tokens.test.mjs`, which fails on a pre-existing
+unrelated design-token assertion).
+Files: lib/setup.js, test/setup.test.js, package.json, STATUS.md, .factory/state.json
+
+### [T-005] Fix defaultBranch() (always falls back to main)
+Status: DONE
+Evidence:
+  $ node --check lib/gh.js
+  node --check OK
+
+  $ gh repo view cli/cli --json defaultBranchRef --jq '.defaultBranchRef.name'
+  trunk
+  $ node --input-type=module -e "import { defaultBranch } from './lib/gh.js'; ..."
+  defaultBranch(cli/cli) = trunk
+  defaultBranch(wtf403/wtfactory) = main
+
+  $ npm test
+  > wtfactory@0.1.7 test
+  > node --check bin/wtfactory.js && ... && node --test "test/**/*.test.js"
+  ✔ defaultBranch returns the real default branch, not main (regression: I-3)
+  ✔ defaultBranch handles master and main repos
+  ✔ defaultBranch falls back to main when gh fails
+  ✔ defaultBranch falls back to main when the ref is missing
+  ✔ prUrlFrom reads the plain-text URL gh pr create prints
+  ✔ prUrlFrom tolerates progress lines before the URL
+  ✔ prUrlFrom rejects output with no PR URL
+  ✔ openSetupPr treats gh output as text (regression: I-2)
+  ✔ openSetupPr surfaces a gh failure with stderr
+  ℹ tests 9 · pass 9 · fail 0
+  (exit 0)
+Acceptance: defaultBranch() returns the repo's real default branch (verified against cli/cli → trunk)
+and a unit test covers it.
+Fix: request the JSON object (`--json defaultBranchRef`, no `--jq`) and return `.defaultBranchRef.name`,
+falling back to main only when gh fails or the ref is absent. New `test/gh.test.js` stubs the runner and
+asserts `--jq` is never passed.
+Files: lib/gh.js, test/gh.test.js, STATUS.md, .factory/state.json
+
+### [T-007] Fix ARC scale-set registration blockers (A1-A3)
+Status: DONE
+Evidence:
+  $ node --check lib/arc.js
+  node --check OK
+
+  $ node -e "import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o' }).split('\n').filter(l => /runnerGroup|runnerScaleSetName|githubConfigSecret/.test(l)).join('\n')))"
+  # githubConfigSecret must already exist in the release namespace; the chart does
+  githubConfigSecret: arc-github-secret
+  runnerScaleSetName: "arc-factory"
+  (no runnerGroup line: omitted unless explicitly requested)
+
+  $ npm test
+  ✔ renderScaleSet leaves no unresolved template tokens
+  ✔ runnerGroup is omitted by default and only emitted when requested (regression: A1)
+  ✔ runnerScaleSetName matches the workflow runs-on label (regression: A3)
+  ✔ helmInstructions documents provisioning of githubConfigSecret (regression: A2)
+  ... (9 pre-existing tests)
+  ℹ tests 13 · pass 13 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | tail -15
+  │    kubectl create secret generic arc-github-secret -n arc-runners \
+  │      --from-literal=github_app_id=<APP_ID> \
+  │      --from-literal=github_app_installation_id=<INSTALLATION_ID> \
+  │      --from-file=github_app_private_key=app.pem
+  │    helm install arc-factory oci://.../gha-runner-scale-set \
+  │      --namespace arc-runners --create-namespace \
+  └  Dry run complete — nothing changed   (exit 0)
+
+  $ node bin/wtfactory.js arc --org wtf403 --runner my-runner   (in a scratch dir)
+  ◆  Wrote .../arc-scaleset.yaml
+  grep: runnerScaleSetName: "my-runner"  ·  githubConfigUrl: "https://github.com/wtf403"  ·  no runnerGroup
+Acceptance: Generated arc-scaleset.yaml uses a real runner group default, pins runnerScaleSetName to
+the workflow label, and either creates or clearly documents the GitHub secret step.
+Fix: template gains `runnerScaleSetName: "__SET_NAME__"` and a conditional `# __RUNNER_GROUP_LINE__`
+that renders nothing unless `runnerGroup` is passed (ARC then joins `Default`); renderScaleSet throws
+on any unresolved `__TOKEN__`. helmInstructions(setName) now prints the `kubectl create secret
+arc-github-secret` command (chart does not create a named secret). stepRunner takes `runnerLabel`,
+writes the scale set with that name, and the drifting interactive prompt is removed; `wtfactory arc`
+accepts `--runner`. New test/arc.test.js asserts runs-on == runnerScaleSetName.
+Note: the cycle-6 brief showed the dry-run check FAIL with `Repo not found`; `gh` returned a transient
+HTTP 504 from api.github.com/graphql. The same command passed minutes later (exit 0) with no code change
+to that path.
+Files: lib/arc.js, lib/setup.js, bin/wtfactory.js, templates/arc-scaleset.yaml, test/arc.test.js, STATUS.md, .factory/state.json
+
+### [T-008] Make the board the control plane (controller reads Status, claims survive)
+Status: DONE
+Evidence:
+  $ node --check .github/factory/chat-session.mjs
+  check OK
+
+  $ npm test
+  ✔ parseProjectUrl reads org and user project URLs
+  ✔ statusFromProjectItems returns the Status of the matching issue only
+  ✔ resolveBoardStatus queries the project and honours GraphQL errors
+  ✔ a fresh claim is held
+  ✔ a released claim no longer blocks (regression: F4)
+  ✔ a claim older than the TTL expires (regression: F4)
+  ℹ tests 25 · pass 25 · fail 0   (exit 0)
+
+  $ gh aw compile          # after adding run-name to .github/workflows/factory.md
+  ✓ .github/workflows/factory.md (138.0 KB)
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+  $ git diff .github/workflows/factory.lock.yml | grep '^[-+]run-name'
+  -run-name: "Autonomous development process"
+  +run-name: "factory #${{ inputs.issue_number || '' }}"
+Acceptance: Controller derives Status from the board for scheduled runs, releases claims on exit, and
+has unit tests for claim acquire/release/TTL.
+Fix: `main()` resolves Status from Projects V2 (`PROJECT_URL` + `parseProjectUrl`/`resolveBoardStatus`)
+when no phase hint is passed, and fails closed (issue comment + non-zero exit) when it cannot; claims
+are posted only inside the `--dispatch` branch and a release marker is posted when dispatch fails;
+`claimState()` honours release markers and a 2h TTL (2x the 60-min AW timeout); the AW `run-name`
+carries the issue number so `runBelongsToItem` can match a dispatched run.
+Files: .github/factory/chat-session.mjs, .github/workflows/factory.md, .github/workflows/factory.lock.yml, templates/factory.md, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-009] Authorize who can steer or claim work
+Status: DONE
+Evidence:
+  $ npm test
+  ✔ only trusted authors may steer or claim (regression: board-layer authorization)
+  ℹ tests 25 · pass 25 · fail 0   (exit 0)
+Acceptance: Only trusted associations (OWNER/MEMBER/COLLABORATOR or an allowlist) can steer or claim;
+untrusted comments are ignored and logged; unit test covers both.
+Fix: `trustedConfig()` (defaults OWNER/MEMBER/COLLABORATOR + `github-actions[bot]`, extendable via
+`FACTORY_TRUSTED_ASSOCIATIONS`/`FACTORY_TRUSTED_BOTS`) and `isTrustedComment()`; the controller filters
+comments before parsing steer or claim state and logs the ignored count to stderr.
+Files: .github/factory/chat-session.mjs, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-012] Build a real behavioural test harness
+Status: DONE
+Evidence:
+  $ npm test
+  ✔ have() finds real executables and rejects missing ones (regression: I-1)
+  ✔ the App manifest page ships with the package
+  ✔ defaultBranch returns the real default branch, not main (regression: I-3)
+  ✔ openSetupPr treats gh output as text (regression: I-2)
+  ✔ a released claim no longer blocks (regression: F4)
+  ✔ runnerScaleSetName matches the workflow runs-on label (regression: A3)
+  ℹ tests 25 · pass 25 · fail 0   (exit 0)
+Acceptance: `npm test` runs node:test suites covering have(), defaultBranch(), the PR step, board
+payloads and ARC YAML rendering; failures are non-zero.
+Note: the new have() test caught a real edge case on first run:
+  ✖ have() finds real executables and rejects missing ones (regression: I-1)
+    AssertionError: true !== false
+`have('')` resolved to the first PATH directory; fixed in lib/gh.js (empty command returns false).
+Files: test/*.test.js, lib/gh.js, package.json, STATUS.md, .factory/state.json
+
+### [T-006] Make the App-creation path real for npx users
+Status: DONE
+Evidence:
+  $ npm pack --dry-run
+  npm notice templates/agent-factory/app-manifest.json
+  npm notice templates/agent-factory/create-app.html
+
+  $ node bin/wtfactory.js init octo/nope --dry-run
+  ■  Repo not found: octo/nope
+  │  Create the repository first (or check the owner/name), then re-run.
+  (exit 1: no App hint is printed for a missing repo)
+
+  $ npm test
+  ✔ the App manifest page ships with the package
+  ✔ manifestInstallHint points at a real file, not a target-repo path
+  ✔ installUrl is the App installation page
+Acceptance: Either the App-creation assets ship in package.json files and the hint is accurate, or
+the flow points at a hosted URL; the hint is not printed for a missing repo.
+Fix: the manifest page + manifest JSON live in `templates/agent-factory/` (already covered by the
+`templates/**/*` files glob) and `lib/app.js:manifestDir()` resolves them from the module; `init`
+checks `repoExists` before the App step, so a missing repo exits before any hint.
+Files: lib/app.js, templates/agent-factory/*, bin/wtfactory.js, test/app.test.js, STATUS.md, .factory/state.json

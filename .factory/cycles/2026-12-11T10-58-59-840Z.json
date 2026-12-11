@@ -1,0 +1,36 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 16,
+    "dirty": [
+      "M bin/wtfactory.js",
+      " M lib/arc.js",
+      " M lib/gh.js",
+      " M lib/setup.js",
+      " M package.json",
+      " M templates/arc-scaleset.yaml",
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/"
+    ]
+  },
+  "checks": null,
+  "next": {
+    "id": "T-008",
+    "title": "Make the board the control plane (controller reads Status, claims survive)",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/board-layer.md (F1-F4), github-layer.md (P0-5)",
+    "status": "open",
+    "why": "chat-session.mjs never queries Projects V2; the phase is an input hint, live-run detection can never match, and claims leak with a 6h TTL.",
+    "acceptance": "Controller derives Status from the board for scheduled runs, releases claims on exit, and has unit tests for claim acquire/release/TTL.",
+    "verify": [
+      "node --check .github/factory/chat-session.mjs",
+      "npm test"
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 9,
+    "dirty": [
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/",
+      "?? scripts/",
+      "?? storybook/",
+      "?? www/"
+    ]
+  },
+  "checks": [
+    {
+      "id": "syntax",
+      "title": "node --check (bin + lib)",
+      "ok": true,
+      "cmd": "node --check bin/wtfactory.js lib/*.js",
+      "detail": "OK  bin/wtfactory.js\nOK  lib/app.js\nOK  lib/arc.js\nOK  lib/board.js\nOK  lib/gh.js\nOK  lib/setup.js"
+    },
+    {
+      "id": "npm-test",
+      "title": "npm test",
+      "ok": true,
+      "cmd": "npm test",
+      "detail": "OK"
+    },
+    {
+      "id": "version",
+      "title": "CLI version matches package.json",
+      "ok": false,
+      "cmd": "node bin/wtfactory.js --version && node -p \"require('./package.json').version\"",
+      "detail": "cli=0.1.0 package=0.1.7"
+    },
+    {
+      "id": "dry-run",
+      "title": "installer dry run (init wtf403/wtfactory --dry-run)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+      "detail": "OK (exit 0)"
+    },
+    {
+      "id": "doctor",
+      "title": "toolchain doctor (environment-dependent, informational)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js doctor",
+      "detail": "  node: v26.7.0\n  gh: ok\n  gh auth: ok\n  gh aw: ok\n  git: ok\n│\n└  All good"
+    }
+  ],
+  "next": {
+    "id": "T-003",
+    "title": "Fix have() portability (Linux dead on arrival)",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/installer-flow.md (I-1), github-layer.md",
+    "status": "open",
+    "why": "lib/gh.js:3-6 runs the shell builtin `command` as an executable; on Linux every preflight reports gh missing, so init/board/doctor cannot run.",
+    "acceptance": "have() works on Linux and macOS without relying on /usr/bin/command; a check for an existing binary returns true and a missing one false on both.",
+    "verify": [
+      "node --check lib/gh.js",
+      "node -e \"import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))\""
+    ]
+  }
+}

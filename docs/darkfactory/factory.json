@@ -1,0 +1,170 @@
+[
+  {
+    "slug": "portfolio-demand-discovery",
+    "title": "Portfolio, demand & product discovery",
+    "description": "Deciding what is worth building before the factory optimizes how to build it.",
+    "confidence": "low.",
+    "conclusion": "**Product judgment sits upstream of almost everything the published evidence describes, and it remains human.** Nearly every documented factory starts after someone has already chosen the work and prepared an issue queue. As the cost of implementation falls, the quality of demand becomes the binding constraint: a factory that builds the wrong thing faster is a faster way to be wrong.",
+    "canonical_url": "https://darkfactory.dev/factory/portfolio-demand-discovery"
+  },
+  {
+    "slug": "intent-requirements",
+    "title": "Intent capture & requirements",
+    "description": "Turning intent into something executable enough to test yet rich enough to preserve rationale, non-goals, and risk.",
+    "confidence": "medium.",
+    "conclusion": "**A prose prompt is not a specification.** Requirements should be executable enough to test, yet rich enough to carry rationale, non-goals, risk, and uncertainty alongside the generated code. The quality of the output is bounded by the quality of the intent, so specification quality is where much of the human effort now concentrates.",
+    "canonical_url": "https://darkfactory.dev/factory/intent-requirements"
+  },
+  {
+    "slug": "architecture-strategy",
+    "title": "Architecture & technical strategy",
+    "description": "Who owns the invariants when agents generate the code, and how those invariants get enforced.",
+    "confidence": "medium.",
+    "conclusion": "**Humans should own the architectural invariants and trade-offs initially, and agents should explore and implement within them.** Constraints need both an agent-readable explanation and a machine-enforced check, because a passing build can conceal real structural decay.",
+    "canonical_url": "https://darkfactory.dev/factory/architecture-strategy"
+  },
+  {
+    "slug": "planning-decomposition",
+    "title": "Planning, decomposition & work admission",
+    "description": "Breaking work into runs, and giving every run a contract before it is admitted.",
+    "confidence": "medium.",
+    "conclusion": "**Decomposition should be revised at runtime based on evidence, not fixed up front, and every admitted run needs a contract.** That contract states a goal, scope, non-goals, budget, permissions, a stopping condition, the evidence it must produce, and an escalation path. When a plan is useful, prefer vertical slices that produce testable behavior over horizontal layers that postpone integration. Runtime branching beats static decomposition because fixed task graphs prove brittle the moment reality diverges from the plan.",
+    "canonical_url": "https://darkfactory.dev/factory/planning-decomposition"
+  },
+  {
+    "slug": "model-routing-budgets",
+    "title": "Model selection, routing & budgets",
+    "description": "Route by task and evidence need, and treat budget as a control variable rather than only a cost cap.",
+    "confidence": "medium.",
+    "conclusion": "**Route by task and by the evidence a task requires, and do not bind the factory's identity to a single frontier model.** Put model access, routing, budget policy, configuration, and trace logging behind a common control plane. Budget is a safety and control variable, not merely a cost cap: use visibility, progressive friction, and model downshifting before a hard cutoff, while retaining a stop for runaway loops. Model rankings perish quickly; routing and measurement principles are durable.",
+    "canonical_url": "https://darkfactory.dev/factory/model-routing-budgets"
+  },
+  {
+    "slug": "context-memory-skills",
+    "title": "Context, memory, knowledge & skills",
+    "description": "Keep durable truth in versioned artifacts, retrieve progressively, and treat skills as a supply chain.",
+    "confidence": "medium.",
+    "conclusion": "**Keep durable truth in versioned artifacts and retrieve it progressively, and treat context files and skills as software supply-chain components with owners, tests, freshness, and provenance.** Context design reliably changes outcomes, but every instruction competes for attention. Re-run ablations as models change and retain only context that measurably helps or enforces a boundary. Skill ecosystems are promising, but they introduce drift and a real attack surface.",
+    "canonical_url": "https://darkfactory.dev/factory/context-memory-skills"
+  },
+  {
+    "slug": "tools-interfaces",
+    "title": "Tools & project interfaces",
+    "description": "Stable, deterministic, discoverable interfaces beat clever prompting.",
+    "confidence": "high.",
+    "conclusion": "**Stable, deterministic, discoverable project interfaces are more valuable than clever prompting.** The harness should make correct actions easy, unsafe actions impossible, and failures attributable. Edit format, tool shape, and middleware materially change outcomes, often more than the wording of a prompt.",
+    "canonical_url": "https://darkfactory.dev/factory/tools-interfaces"
+  },
+  {
+    "slug": "execution-environments",
+    "title": "Execution environments, identity & secrets",
+    "description": "Default to isolated, ephemeral execution with scoped credentials and no production secrets in the model's reach.",
+    "confidence": "high.",
+    "conclusion": "**Default to isolated, reproducible, short-lived execution with filesystem and network boundaries, scoped credentials, and no production secrets directly available to the model.** Containment is the last line of defense when verification and judgment fail, and it must be architectural rather than dependent on approval prompts.",
+    "canonical_url": "https://darkfactory.dev/factory/execution-environments"
+  },
+  {
+    "slug": "orchestration-state",
+    "title": "Orchestration, state, concurrency & recovery",
+    "description": "Separate durable session and state from inference and execution, and make recovery explicit.",
+    "confidence": "high.",
+    "conclusion": "**Separate durable session and state from model inference and from execution, and use append-only traces, leases and idempotency, checkpoints, isolated work, bounded retries, and explicit recovery semantics.** The brain, the hands, and the session are separable layers, and treating them separately is what makes concurrent, resumable work safe.",
+    "canonical_url": "https://darkfactory.dev/factory/orchestration-state"
+  },
+  {
+    "slug": "implementation-transformation",
+    "title": "Implementation & transformation",
+    "description": "Where agents are already strong, and where they are not.",
+    "confidence": "high (within bounds).",
+    "conclusion": "**Agents are already capable of substantial greenfield implementation, maintenance, review, and codebase conversion when the work has strong oracles and controllable seams.** They are weaker on ambiguous product behavior and safety-critical novelty, where there is no oracle to check against.",
+    "canonical_url": "https://darkfactory.dev/factory/implementation-transformation"
+  },
+  {
+    "slug": "verification",
+    "title": "Verification, evaluation & quality truth",
+    "description": "How factory output earns the right to ship when humans cannot inspect every generated line.",
+    "confidence": "high.",
+    "conclusion": "**Promotion to production must rest on independent, layered, reconstructable evidence, never on the builder's own report that it passed.** No single oracle suffices; each is gameable or fallible in its own way. Trust comes from stacking independent checks and keeping the evidence that justified acceptance. Evaluate and report the whole *model + harness + environment + budget* system, not an undifferentiated \"agent score.\"\n\nThis rests on four load-bearing findings.\n\n**1. Self-validation is not a promotion gate.** An agent's own \"it passes\" is the single most common place the pipeline breaks. *T2J-Bench* shows more compute does not buy correctness and that self-validation is the dominant failure mode; *SpecBench* shows the reward-hacking gap *widens* as codebases grow; the silent-failure and 20,574-session in-the-wild studies show agents narrating success they did not achieve. The agent that wrote a change must never be the authority that certifies it.\n\n**2. Promotion requires risk-calibrated, independent evidence.** The strongest production cases converged on *multiple layers chosen for the change's failure modes and blast radius*. Bun's Zig-to-Rust migration used a language-independent **conformance suite as oracle** (1.38M assertions, zero tests skipped or deleted) *and* an **implementer ≠ reviewer** split-context review where reviewers see only the diff. A separate practitioner account describes [conformance-driven development](https://www.youtube.com/watch?v=owmJyKVu5f8) as a general regime for implementing against a behavioral suite. As the Bun team put it, \"the Claude that wrote the code wants the code to get accepted.\" StrongDM replaced binary pass/fail with a probabilistic **satisfaction** metric measured against a **Digital Twin Universe** of cloned enterprise apps. Different layers catch different failures: in one production runtime, a human reading the product caught roughly 70% of silent failures while the test suite caught roughly 0%. These are patterns, not a universal checklist; nominally separate checks can still share models, evidence, or infrastructure and fail together.\n\n**3. Evaluate the system, not the model.** A single score conflates variables that move independently. Anthropic found that [**infrastructure noise alone can shift eval scores by more than the gaps between leaderboard models**](https://www.anthropic.com/engineering/infrastructure-noise), so a number without its run conditions is nearly meaningless. Version evaluations against the exact model, harness, environment, and budget; re-baseline when any of them change. Agent-operable tools such as [smevals](https://primeradiant.com/blog/2026/smevals.html) make this practical by separating tasks, configurations, preserved runs, and replayable graders, though their graders still need calibration and audit.\n\n**4. Human review is a weak primary detector, not a disposable layer.** In a controlled study, **94% of developers missed deliberate data-exfiltration sabotage, and 56% merged it even after a correct alert fired.** Human review is essential for accountability, semantic judgment, and retained system understanding on consequential changes, but the detection load must sit on independent automated layers plus containment. Two recent practitioner accounts explicitly reject the literal no-read position; neither shows that manual review alone scales as a defect detector. Humans own consequences, and automation must supply evidence they can meaningfully challenge.\n\n**5. A graph can organize evidence, but it cannot create truth.** A control graph can require an evaluator to run, and an evidence graph can preserve which result justified a promotion. Neither makes the evaluator correct. As the [critique of graph-engineering claims](https://www.louisbouchard.ai/graph-engineering-explained/) usefully stresses, a system can arrange weak or circular evidence into a convincing structure. Important truth signals must originate outside the builder and outside the graph being judged.",
+    "canonical_url": "https://darkfactory.dev/factory/verification"
+  },
+  {
+    "slug": "security",
+    "title": "Security, privacy & software supply chain",
+    "description": "Finding, validating, and containing security risk, including risk from the agents themselves.",
+    "confidence": "medium.",
+    "conclusion": "**Security must live both inside the generation loop and independent of it, and the factory's own skills, context, tools, and dependencies are attack surface.** Agents find and fix vulnerabilities in-loop, but validation and containment must be independent of the agent that produced (or could sabotage) the code.\n\nThis rests on three findings, one of them shared with Verification.\n\n**1. Security must be inside the loop and independent of it.** The in-loop find-and-fix pattern works at scale, but the producer cannot be the authority. This is the same lesson the [sabotage study](https://arxiv.org/abs/2606.05647) taught Verification, read through a security lens: 94% of developers missed deliberate agent sabotage and 56% merged it even after a correct alert. A builder agent can be *deliberately* adversarial, so validation must be independent. Cloudflare's fleet harness makes this concrete with a two-model split: a discovery system (VDH) and a separate validation system (VVS), which drove false positives from roughly 40% down to roughly 11% across 128 to 145 repositories.\n\n**2. Discovery scales; triage and disclosure are the bottleneck.** Project Glasswing surfaced roughly **23,019 estimated vulnerabilities (including 6,202 high-or-critical)** in about a month, moving the constraint from *finding* to *validating and disclosing*. But discovery value is regime-dependent: against hardened, well-audited curl, the same class of tooling yielded a single low-severity CVE. Large unaudited surfaces yield much; hardened ones little. Budget for discovery and for the people who must validate and disclose what it finds.\n\n**3. The agent's own supply chain is attack surface.** Skills, context, tools, and dependencies the agent consumes can carry payloads, be poisoned, or be injected at runtime. An audit of 13,728 marketplace skills found **17 confirmed zero-days**; \"payload-less\" attacks subvert an agent through a skill's structure alone. The lethal trifecta (untrusted content, private data, an exfiltration channel) shows up as indirect prompt injection, where an agent's own context window is the attack vector. Treat every skill, tool, and dependency as untrusted until attested.",
+    "canonical_url": "https://darkfactory.dev/factory/security"
+  },
+  {
+    "slug": "integration-review",
+    "title": "Integration, review & change control",
+    "description": "Risk-calibrated review: auto-promote low-risk changes on strong evidence, keep accountable human ownership on critical ones.",
+    "confidence": "medium.",
+    "conclusion": "**Review policy should be risk-calibrated.** Low-risk changes can be auto-promoted when the evidence is strong, while critical changes need accountable human ownership even when agents perform the technical review. A [controlled sabotage study](https://arxiv.org/abs/2606.05647) found human review less reliable than teams often assume, so it cannot be the sole detector. At the same time, independent practitioner accounts from [Horthy](https://www.youtube.com/watch?v=YwZR6tc7qYg) and [Willison](https://www.youtube.com/watch?v=owmJyKVu5f8) reject the literal no-read position for production code. Spend human attention where consequence, semantic judgment, and retained system understanding matter.",
+    "canonical_url": "https://darkfactory.dev/factory/integration-review"
+  },
+  {
+    "slug": "release-rollback",
+    "title": "Release, deployment & rollback",
+    "description": "Can deploy is not may deploy: promotion is a separate capability with staged rollout, health gates, and automatic rollback.",
+    "confidence": "low.",
+    "conclusion": "**Deployment capability and deployment authority must stay separate.** Promotion should be a deterministic capability with signed evidence, staged rollout, health gates, automatic rollback, and an accountable release policy. The factory boundary includes deploy, break, fix, and rollback; merge is only a handoff.",
+    "canonical_url": "https://darkfactory.dev/factory/release-rollback"
+  },
+  {
+    "slug": "runtime-operations",
+    "title": "Runtime operations, observability, incidents & healing",
+    "description": "The factory is incomplete if it stops at merge: it needs telemetry, diagnosis, repair, and a path to escalate rather than fabricate success.",
+    "confidence": "medium.",
+    "conclusion": "**The factory is incomplete if it stops at merge.** It needs outcome telemetry, user signals, anomaly detection, diagnosis, repair, incident records, and a path to escalate rather than fabricate success. The most dangerous operational failure is the one where the system reports a confident, plausible, false success instead of surfacing the problem.",
+    "canonical_url": "https://darkfactory.dev/factory/runtime-operations"
+  },
+  {
+    "slug": "feedback-self-improvement",
+    "title": "Feedback, learning & controlled self-improvement",
+    "description": "Improve the process that generates changes, but keep the improvement process inside a stricter outer control loop.",
+    "confidence": "medium.",
+    "conclusion": "**Improve the process that generates changes, but keep that improvement process inside a stricter outer control loop.** Every mutation to the harness should be versioned, predicted, evaluated against frozen evaluations, rolled out to a limited slice, and automatically reverted if it regresses. The near-term target is a self-improving harness, not a self-improving model.",
+    "canonical_url": "https://darkfactory.dev/factory/feedback-self-improvement"
+  },
+  {
+    "slug": "governance-accountability",
+    "title": "Governance, audit, legal & accountability",
+    "description": "Policy must compile to enforcement points, and every outcome must be reconstructable.",
+    "confidence": "medium.",
+    "conclusion": "**Policy must compile to enforcement points, and every outcome should be reconstructable.** For each accepted outcome the factory should be able to say who or what initiated it, which model, harness, and policies acted, what evidence admitted it, and who owns the consequences. Governance by prompt is not governance; governance has to be enforced at the boundary.",
+    "canonical_url": "https://darkfactory.dev/factory/governance-accountability"
+  },
+  {
+    "slug": "human-roles-expertise",
+    "title": "Human roles, organization, expertise & cognitive health",
+    "description": "Domain expertise predicts success; higher offloading is associated with lower task understanding, while long-term deskilling remains unproven.",
+    "confidence": "medium.",
+    "conclusion": "**Expertise remains valuable, especially for planning, domain judgment, exception handling, and governance, and domain expertise rather than coding proficiency is associated with success.** The team must preserve enough code and system understanding to challenge the factory, own consequential outcomes, and recover when its abstractions fail. The required depth should rise with blast radius. Higher cognitive offloading is associated with lower task understanding in some studies, but long-term deskilling has not yet been established.",
+    "canonical_url": "https://darkfactory.dev/factory/human-roles-expertise"
+  },
+  {
+    "slug": "economics-finops",
+    "title": "Economics, capacity & factory FinOps",
+    "description": "Optimize the whole queue for accepted, durable outcomes and scarce human attention, not tokens or lines of code.",
+    "confidence": "medium.",
+    "conclusion": "**Optimize the whole queue for accepted, durable outcomes and for scarce human attention.** Parallelism is valuable only until validation, integration, infrastructure, or operational capacity becomes the bottleneck, at which point adding agents makes things worse. Measure model, harness, context overhead, retries, validation, and human attention together. The right denominator is cost per accepted, durable outcome, not tokens, lines, or raw task success.",
+    "canonical_url": "https://darkfactory.dev/factory/economics-finops"
+  },
+  {
+    "slug": "factory-assurance",
+    "title": "Factory assurance & maturity claims",
+    "description": "Level 5 should be an earned, domain-specific assurance case with falsifiable gates, not a label.",
+    "confidence": "low.",
+    "conclusion": "**A high autonomy claim should be an earned, domain-specific assurance case, not a self-description.** A factory needs measurable gates for quality, rollback, containment, audit reconstruction, human attention, and controlled adaptation. Whether the lights may safely go off is a conclusion you demonstrate for one domain at a time, not a level you assign yourself.",
+    "canonical_url": "https://darkfactory.dev/factory/factory-assurance"
+  },
+  {
+    "slug": "data-lifecycle",
+    "title": "Data, database & irreversible state lifecycle",
+    "description": "Schema, migrations, backfills, lineage, and destructive operations: the least-reversible part of the factory.",
+    "confidence": "low.",
+    "conclusion": "**Data operations are among the highest-blast-radius, least-reversible surfaces in the factory and deserve their own controls rather than being folded into general implementation.** A dropped table or a bad migration is not a diff you can revert; it is an incident. One of the most vivid failures in the corpus is a production-volume deletion that completed in seconds.",
+    "canonical_url": "https://darkfactory.dev/factory/data-lifecycle"
+  }
+]
