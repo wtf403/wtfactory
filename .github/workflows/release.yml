@@ -55,8 +55,15 @@ jobs:
           npm pack --dry-run 2>&1 | tail -5
           echo "package contents OK"
 
+      # Exercise the real plan (board, workflow render, vars, runner), not the
+      # repo-not-found early exit: an existing repo plus a token for repoExists.
+      # No `|| true`: a thrown step must fail the build.
       - name: Dry-run installer
-        run: node bin/wtfactory.js init octo/nope --dry-run --app wtfactory || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node bin/wtfactory.js init wtf403/wtfactory --dry-run --app wtfactory | tee /tmp/init-dry.txt
+          grep -q "Dry run complete" /tmp/init-dry.txt
 
   auto-publish:
     name: Auto-version & Publish trigger

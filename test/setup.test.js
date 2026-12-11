@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -358,4 +358,17 @@ test('the setup commit stages the compiled .github tree, including the action lo
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('the release dry run exercises a real init plan, not a hidden no-op (regression: installer-flow §4)', () => {
+  const lines = readFileSync('.github/workflows/release.yml', 'utf8').split('\n');
+  const at = lines.findIndex((l) => /- name: Dry-run installer/.test(l));
+  assert.ok(at >= 0, 'release.yml must keep a Dry-run installer step');
+  const block = [];
+  for (let i = at + 1; i < lines.length && !/^\s{6}- name:/.test(lines[i]); i++) block.push(lines[i]);
+  const step = block.join('\n');
+  assert.doesNotMatch(step, /\|\|\s*true/, 'a failing dry run must fail the build, not be swallowed');
+  assert.match(step, /init wtf403\/wtfactory --dry-run/, 'the dry run must target an existing repo so it reaches the real plan');
+  assert.match(step, /GH_TOKEN:/, 'repoExists needs a token in CI');
+  assert.match(step, /Dry run complete/, 'the step must assert the plan actually completed');
 });
