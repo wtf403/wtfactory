@@ -2,7 +2,7 @@
 // npx wtfactory — install the factory (App + board + AW + runner) into any repo.
 import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
-import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
+import { preflight, stepApp, stepBoard, stepWorkflows, stepAdmissionLabel, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
 
@@ -180,6 +180,7 @@ async function cmdInit() {
   let label = opts.runnerLabel;
   try {
     wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
+    await stepAdmissionLabel({ repo, dry });
     secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes });
     label = await stepRunner({
       org: owner,

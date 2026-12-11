@@ -139,8 +139,8 @@ does its phase, and records everything on the issue or pull request
 a fresh clone with board access can continue any delivery.
 
 Admission is the other board write outside a human drag: the session controller
-adds every open issue labeled `factory` to the board as `TODO` (create the label
-once with `gh label create factory`; `FACTORY_ADMIT_LABELS` overrides it), so the
+adds every open issue labeled `factory` to the board as `TODO` (the installer
+creates the label; `FACTORY_ADMIT_LABELS` overrides it), so the
 board is a complete queue. An issue already on the board is never added twice.
 
 ## Step 0 — resolve and claim (every run starts here)

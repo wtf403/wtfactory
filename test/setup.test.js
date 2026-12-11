@@ -21,6 +21,8 @@ import {
   resolveSecretInputs,
   initSummary,
   setupCommitPaths,
+  planAdmissionLabel,
+  stepAdmissionLabel,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -372,4 +374,37 @@ test('the release dry run exercises a real init plan, not a hidden no-op (regres
   assert.match(step, /init wtf403\/wtfactory --dry-run/, 'the dry run must target an existing repo so it reaches the real plan');
   assert.match(step, /GH_TOKEN:/, 'repoExists needs a token in CI');
   assert.match(step, /Dry run complete/, 'the step must assert the plan actually completed');
+});
+
+test('the admission label is planned from the labels already on the repo', () => {
+  assert.deepEqual(planAdmissionLabel({ labels: ['bug', 'docs'], name: 'factory' }), { create: true, name: 'factory' });
+  assert.deepEqual(planAdmissionLabel({ labels: ['factory'], name: 'factory' }), { create: false, name: 'factory' });
+});
+
+test('the install creates the admission label once (regression: F5 follow-up)', async () => {
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify([{ name: 'bug' }]), stderr: '' };
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  const created = await stepAdmissionLabel({ repo: 'o/r', dry: false, run });
+  assert.equal(created.created, true);
+  const create = calls.find((a) => a[1] === 'create');
+  assert.ok(create, 'a missing label must be created');
+  assert.deepEqual(create.slice(0, 4), ['label', 'create', 'factory', '--repo']);
+
+  const again = [];
+  const run2 = (args) => {
+    again.push(args);
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify([{ name: 'factory' }]), stderr: '' };
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  const second = await stepAdmissionLabel({ repo: 'o/r', dry: false, run: run2 });
+  assert.equal(second.created, false);
+  assert.ok(!again.some((a) => a[1] === 'create'), 'an existing label must not be overwritten');
+
+  const dryCalls = [];
+  await stepAdmissionLabel({ repo: 'o/r', dry: true, run: (a) => { dryCalls.push(a); return { status: 0, stdout: '', stderr: '' }; } });
+  assert.equal(dryCalls.length, 0, 'a dry run writes nothing');
 });
