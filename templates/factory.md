@@ -101,7 +101,7 @@ Board project: __PROJECT_URL__
 ## Contracts required from the environment
 
 - A work board with a `Status` field holding exactly one of:
-  `TODO | Analytics | InProgress | Test | Review | Completed`.
+  `__STATUS_LIST__`.
 - Issues as the unit of work, pull requests as the unit of delivery.
 - Humans own requirements, acceptance, and release authority. The agent never
   merges, never force-pushes, never rewrites published history.
@@ -127,7 +127,7 @@ a fresh clone with board access can continue any delivery.
 
 1. Resolve the work item: from the label event, from `inputs.issue_number`,
    or (scheduled run) by scanning the board for
-   `Analytics | InProgress | Test | Review`. Handle at most one item per run,
+   `__PHASE_LIST__`. Handle at most one item per run,
    preferring InProgress, then Test, then Review, then Analytics; skip closed
    issues and duplicate board items, and within a phase prefer
    Priority High > Medium > Low, then the oldest issue.

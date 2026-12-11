@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { renderFactory } from '../lib/setup.js';
+import { STATUSES as CANON_STATUSES, PHASES as CANON_PHASES, STATUS_LIST, PHASE_LIST } from '../lib/statuses.js';
 import {
   CLAIM_TTL_MS,
   claimKey,
@@ -20,6 +23,8 @@ import {
   normalizeStatus,
   isKnownStatus,
   pickScanItem,
+  STATUSES as SESSION_STATUSES,
+  PHASES as SESSION_PHASES,
 } from '../.github/factory/chat-session.mjs';
 
 const KEY = claimKey({ repo: 'o/r', number: 7, headSha: 'abc', harness: 'codex', phase: 'InProgress' });
@@ -235,3 +240,25 @@ test('only trusted authors may steer or claim (regression: board-layer authoriza
   assert.equal(claimState(kept, KEY).held, false);
 });
 
+
+test('the controller status/phase lists match the canonical source (regression: F11)', () => {
+  // chat-session.mjs ships standalone to target repos, so it cannot import
+  // lib/statuses.js; this test is the guard against the two copies drifting.
+  assert.deepEqual(SESSION_STATUSES, CANON_STATUSES);
+  assert.deepEqual(SESSION_PHASES, CANON_PHASES);
+});
+
+test('workflow docs list the canonical statuses and phases (regression: F11)', () => {
+  const rendered = renderFactory({
+    projectUrl: 'https://github.com/orgs/acme/projects/3',
+    runnerLabel: 'acme-runner',
+    piModel: 'acme-model',
+    gatewayHost: 'gw.example.com',
+  }).replace(/\s+/g, ' ');
+  assert.ok(rendered.includes(STATUS_LIST), 'rendered template lists every Status');
+  assert.ok(rendered.includes(PHASE_LIST), 'rendered template lists every phase');
+
+  const own = readFileSync('.github/workflows/factory.md', 'utf8').replace(/\s+/g, ' ');
+  assert.ok(own.includes(STATUS_LIST), 'repo workflow lists every Status');
+  assert.ok(own.includes(PHASE_LIST), 'repo workflow lists every phase');
+});
