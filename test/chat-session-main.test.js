@@ -91,6 +91,52 @@ test('main() reads the board, decides from it and plans the dispatch (no phase h
   }
 });
 
+test('a scan dispatches an idle item while another item is running (T-087)', () => {
+  const twoItems = {
+    data: {
+      organization: {
+        projectV2: {
+          id: 'P1',
+          fields: { nodes: [{ id: 'F1', name: 'Status' }] },
+          items: {
+            nodes: [
+              {
+                id: 'I7',
+                content: { number: 7, state: 'OPEN', labels: { nodes: [] } },
+                fieldValues: { nodes: [{ name: 'InProgress', field: { name: 'Status' } }] },
+              },
+              {
+                id: 'I8',
+                content: { number: 8, state: 'OPEN', labels: { nodes: [] } },
+                fieldValues: { nodes: [{ name: 'Test', field: { name: 'Status' } }] },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+  const fake = installFakeGh({
+    boardJson: twoItems,
+    issueComments: COMMENTS,
+    // #7 already has a live run; it must not starve #8.
+    runList: [{ databaseId: 1, name: 'factory', displayTitle: 'factory o/r #7 codex', url: 'https://github.com/o/r/actions/runs/1' }],
+    prList: [],
+  });
+  try {
+    const r = runController(CONTROLLER, controllerEnv({ FACTORY_NUMBER: '', PROJECT_URL: 'https://github.com/orgs/o/projects/3' }), ['--scan', '--dispatch']);
+    assert.equal(r.status, 0, `exit 0 expected, got ${r.status}\nstderr:\n${r.stderr}`);
+    const calls = fake.calls().map((c) => c.join(' '));
+    const dispatched = calls.filter((c) => c.startsWith('workflow run'));
+    assert.equal(dispatched.length, 1, `exactly one dispatch expected:\n${dispatched.join('\n')}`);
+    assert.match(dispatched[0], /issue_number=8/, 'the idle item is dispatched, not the busy one');
+    assert.match(r.stdout, /scan: trying #7/, 'the busy item is tried first');
+    assert.match(r.stdout, /scan: trying #8/);
+  } finally {
+    fake.restore();
+  }
+});
+
 test('red proof: the const-status regression makes the same run crash', () => {
   const fake = installFakeGh({ boardJson: BOARD, issueComments: COMMENTS, runList: [], prList: [] });
   try {

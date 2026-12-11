@@ -226,14 +226,15 @@ export const SCAN_PHASES = ['InProgress', 'Test', 'Review', 'Analytics'];
 const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
 
 /**
- * The next board item a scheduled scan should work on (null when idle).
+ * Every board item a scheduled scan may work on, in the order it should try
+ * them: phase preference (SCAN_PHASES) first, then Priority (High > Medium >
+ * Low), then the oldest issue number. The scan walks this list so one busy
+ * item (a live run, a held claim) cannot starve the rest of the board.
  *
  * Closed issues, duplicate project items and items carrying the `blocked` label
- * are ignored, and within a phase Priority (High > Medium > Low) breaks ties,
- * then the oldest issue number. One item per run: the caller dispatches exactly
- * one session.
+ * are ignored.
  */
-export function pickScanItem(items) {
+export function scanQueue(items) {
   const seen = new Set();
   const open = (items || []).filter((i) => {
     if (!i) return false;
@@ -243,13 +244,21 @@ export function pickScanItem(items) {
     seen.add(i.number);
     return true;
   });
+  const out = [];
   for (const want of SCAN_PHASES) {
     const hits = open.filter((i) => normalizeStatus(i.status) === want);
-    if (!hits.length) continue;
     hits.sort((a, b) => ((PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)) || a.number - b.number);
-    return hits[0];
+    out.push(...hits);
   }
-  return null;
+  return out;
+}
+
+/**
+ * The next board item a scheduled scan should work on (null when idle).
+ * One item per run: the caller dispatches exactly one session.
+ */
+export function pickScanItem(items) {
+  return scanQueue(items)[0] || null;
 }
 
 /**
@@ -641,120 +650,137 @@ function main() {
         console.error(`admission skipped: ${e.message}`);
       }
     }
-    const picked = scanTarget({ projectUrl, run: ghJson });
-    if (!picked) {
+    const queue = scanQueue(readBoard({ projectUrl, run: ghJson }));
+    if (!queue.length) {
       console.log('scan: no open board item to pick');
       return;
     }
-    number = itemNumber(picked.number);
-    status = status || picked.status || '';
-    console.log(`scan: picked #${number} (${status || 'no status'})`);
-  }
-  const thread = threadName(repo, number, harness);
-  const key = claimKey({ repo, number, headSha, harness, phase: status });
-  if (has('--dry-run') || !number) {
-    console.log(JSON.stringify({ repo, number, harness, model, thread, claimKey: key, status, dryRun: true }, null, 2));
+    // Try every candidate in turn: one busy item (a live run, a held claim)
+    // must not starve the rest of the board (T-087).
+    for (const [i, candidate] of queue.entries()) {
+      number = itemNumber(candidate.number);
+      status = candidate.status || '';
+      headSha = env.FACTORY_HEAD_SHA || '';
+      prUrl = '';
+      console.log(`scan: trying #${number} (${status || 'no status'})`);
+      if (attempt(i === queue.length - 1)) return;
+    }
+    console.log('scan: every candidate is busy or not actionable');
     return;
   }
-  if (!repo) throw new Error('GITHUB_REPOSITORY is required');
+  attempt();
 
-  const comments = ghJson(['api', `repos/${repo}/issues/${number}/comments`, '--paginate']) || [];
-  const trust = trustedConfig(env);
-  const trustedComments = comments.filter((c) => isTrustedComment(c, trust));
-  if (trustedComments.length !== comments.length) {
-    console.error(`ignored ${comments.length - trustedComments.length} comment(s) from untrusted authors`);
-  }
-  const bodies = trustedComments.map((c) => c.body);
-  const steer = bodies.flatMap(parseSteer);
+  // One candidate end to end. Returns true when a session was dispatched (or
+  // planned in dry-run mode), false when the item is busy or not actionable.
+  function attempt(final = true) {
+    const thread = threadName(repo, number, harness);
+    const key = claimKey({ repo, number, headSha, harness, phase: status });
+    if (has('--dry-run') || !number) {
+      console.log(JSON.stringify({ repo, number, harness, model, thread, claimKey: key, status, dryRun: true }, null, 2));
+      return false;
+    }
+    if (!repo) throw new Error('GITHUB_REPOSITORY is required');
 
-  // The board is the control plane: resolve Status from Projects V2 unless a
-  // phase hint was passed. Fail closed and visibly when the board cannot be read.
-  if (!status) {
-    let failure = '';
-    if (!projectUrl) {
-      failure = `No board status for #${number}: set PROJECT_URL (or pass a phase hint).`;
-    } else {
+    const comments = ghJson(['api', `repos/${repo}/issues/${number}/comments`, '--paginate']) || [];
+    const trust = trustedConfig(env);
+    const trustedComments = comments.filter((c) => isTrustedComment(c, trust));
+    if (trustedComments.length !== comments.length) {
+      console.error(`ignored ${comments.length - trustedComments.length} comment(s) from untrusted authors`);
+    }
+    const bodies = trustedComments.map((c) => c.body);
+    const steer = bodies.flatMap(parseSteer);
+
+    // The board is the control plane: resolve Status from Projects V2 unless a
+    // phase hint was passed. Fail closed and visibly when the board cannot be read.
+    if (!status) {
+      let failure = '';
+      if (!projectUrl) {
+        failure = `No board status for #${number}: set PROJECT_URL (or pass a phase hint).`;
+      } else {
+        try {
+          status = resolveBoardStatus({ projectUrl, issue: number, run: ghJson }) || '';
+          if (!status) failure = `Issue #${number} is not on the board or has no Status field value.`;
+        } catch (e) {
+          failure = `Could not read board Status for #${number}: ${e.message}`;
+        }
+      }
+      if (failure) {
+        console.error(failure);
+        if (has('--dispatch')) {
+          ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', failure]);
+          throw new Error(failure);
+        }
+      }
+    }
+
+    // An unrecognized column name (typo, renamed column, or a "Blocked" column
+    // that is really a label convention) used to stop the item silently forever.
+    if (status && !isKnownStatus(status)) {
+      const msg = `Unknown board Status ${JSON.stringify(status)} for #${number}: expected one of ${STATUSES.join(', ')}. Rename the column or move the item ("Blocked" is a label, not a Status).`;
+      console.error(msg);
+      if (has('--dispatch') && !comments.some((c) => String((c && c.body) || '').includes(msg))) {
+        ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', msg]);
+      }
+      throw new Error(msg);
+    }
+
+    // Resolve the delivery head from the task branch's pull request, when one
+    // exists, so a new push re-arms the claim instead of blocking forever.
+    if (!headSha) {
       try {
-        status = resolveBoardStatus({ projectUrl, issue: number, run: ghJson }) || '';
-        if (!status) failure = `Issue #${number} is not on the board or has no Status field value.`;
-      } catch (e) {
-        failure = `Could not read board Status for #${number}: ${e.message}`;
-      }
+        const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--json', 'headRefOid,url']) || [];
+        if (prs[0] && prs[0].headRefOid) headSha = prs[0].headRefOid;
+        if (prs[0] && prs[0].url) prUrl = prs[0].url;
+      } catch { /* no pull request yet */ }
     }
-    if (failure) {
-      console.error(failure);
-      if (has('--dispatch')) {
-        ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', failure]);
-        throw new Error(failure);
-      }
-    }
-  }
+    const currentKey = claimKey({ repo, number, headSha, harness, phase: status });
+    const claim = claimState(trustedComments, currentKey);
 
-  // An unrecognized column name (typo, renamed column, or a "Blocked" column
-  // that is really a label convention) used to stop the item silently forever.
-  if (status && !isKnownStatus(status)) {
-    const msg = `Unknown board Status ${JSON.stringify(status)} for #${number}: expected one of ${STATUSES.join(', ')}. Rename the column or move the item ("Blocked" is a label, not a Status).`;
-    console.error(msg);
-    if (has('--dispatch') && !comments.some((c) => String((c && c.body) || '').includes(msg))) {
-      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', msg]);
-    }
-    throw new Error(msg);
-  }
-
-  // Resolve the delivery head from the task branch's pull request, when one
-  // exists, so a new push re-arms the claim instead of blocking forever.
-  if (!headSha) {
+    let liveRun = false;
     try {
-      const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--json', 'headRefOid,url']) || [];
-      if (prs[0] && prs[0].headRefOid) headSha = prs[0].headRefOid;
-      if (prs[0] && prs[0].url) prUrl = prs[0].url;
-    } catch { /* no pull request yet */ }
-  }
-  const currentKey = claimKey({ repo, number, headSha, harness, phase: status });
-  const claim = claimState(trustedComments, currentKey);
+      // Only a run for *this* item blocks it. Per-item serialization is also
+      // enforced by the workflow's own concurrency group.
+      const runs = ghJson(['run', 'list', '--repo', repo, '--workflow', SESSION_WORKFLOW, '--status', 'in_progress', '--json', 'databaseId,name,displayTitle,url']) || [];
+      liveRun = runs.some((r) => runBelongsToItem(r, number));
+    } catch { /* no runs yet */ }
 
-  let liveRun = false;
-  try {
-    // Only a run for *this* item blocks it. Per-item serialization is also
-    // enforced by the workflow's own concurrency group.
-    const runs = ghJson(['run', 'list', '--repo', repo, '--workflow', SESSION_WORKFLOW, '--status', 'in_progress', '--json', 'databaseId,name,displayTitle,url']) || [];
-    liveRun = runs.some((r) => runBelongsToItem(r, number));
-  } catch { /* no runs yet */ }
+    const decision = decideClaim({ status, currentKey, heldKey: claim.held ? currentKey : null, liveRun, heldAgeMs: claim.ageMs });
+    console.log(JSON.stringify({ thread, decision, claim: { held: claim.held, reason: claim.reason }, steerCount: steer.length }, null, 2));
+    // Summary first: a skip is a decision too, and a run page with no summary
+    // cannot answer "why did nothing happen?" (claim held, live run, TODO...).
+    // The summary explains the final attempt (or the one that acted).
+    if (decision.act || final) writeSummary(summaryMarkdown({
+      repo, number, harness, thread, status, decision, steer,
+      runUrl: `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions`,
+    }));
+    if (!decision.act) return false;
 
-  const decision = decideClaim({ status, currentKey, heldKey: claim.held ? currentKey : null, liveRun, heldAgeMs: claim.ageMs });
-  console.log(JSON.stringify({ thread, decision, claim: { held: claim.held, reason: claim.reason }, steerCount: steer.length }, null, 2));
-  // Summary first: a skip is a decision too, and a run page with no summary
-  // cannot answer "why did nothing happen?" (claim held, live run, TODO...).
-  writeSummary(summaryMarkdown({
-    repo, number, harness, thread, status, decision, steer,
-    runUrl: `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions`,
-  }));
-  if (!decision.act) return;
-
-  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer, thread });
-  // Only a run that is actually dispatching may hold a claim, and a failed
-  // dispatch releases it so a retry is not blocked for the TTL.
-  if (has('--dispatch')) {
-    ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', claimComment(currentKey)]);
-    console.log(`dispatch: gh ${args.join(' ')}`);
-    const r = ghRun(args);
-    if (r.status !== 0) {
-      const text = (r.stderr || r.stdout || 'dispatch failed').trim();
-      const kind = classifyDispatchError(text);
-      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', releaseComment(currentKey, kind)]);
-      // Leave the remedy where a human will actually see it.
-      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', dispatchRemedy(kind)]);
-      if (projectUrl) writeTelemetry({ projectUrl, issue: number, headSha, prUrl, blockerReason: kind });
-      throw new Error(kind + ': ' + dispatchRemedy(kind));
+    const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer, thread });
+    // Only a run that is actually dispatching may hold a claim, and a failed
+    // dispatch releases it so a retry is not blocked for the TTL.
+    if (has('--dispatch')) {
+      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', claimComment(currentKey)]);
+      console.log(`dispatch: gh ${args.join(' ')}`);
+      const r = ghRun(args);
+      if (r.status !== 0) {
+        const text = (r.stderr || r.stdout || 'dispatch failed').trim();
+        const kind = classifyDispatchError(text);
+        ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', releaseComment(currentKey, kind)]);
+        // Leave the remedy where a human will actually see it.
+        ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', dispatchRemedy(kind)]);
+        if (projectUrl) writeTelemetry({ projectUrl, issue: number, headSha, prUrl, blockerReason: kind });
+        throw new Error(kind + ': ' + dispatchRemedy(kind));
+      }
+      // Write-back telemetry: the board fields exist for humans reading the
+      // board, so record the attempt (and what is known about the delivery).
+      if (projectUrl) {
+        const wrote = writeTelemetry({ projectUrl, issue: number, headSha, prUrl });
+        if (wrote.length) console.log(`telemetry: wrote ${wrote.join(', ')}`);
+      }
+    } else {
+      console.log(`dry dispatch (no --dispatch): gh ${args.join(' ')}`);
     }
-    // Write-back telemetry: the board fields exist for humans reading the
-    // board, so record the attempt (and what is known about the delivery).
-    if (projectUrl) {
-      const wrote = writeTelemetry({ projectUrl, issue: number, headSha, prUrl });
-      if (wrote.length) console.log(`telemetry: wrote ${wrote.join(', ')}`);
-    }
-  } else {
-    console.log(`dry dispatch (no --dispatch): gh ${args.join(' ')}`);
+    return true;
   }
 }
 
