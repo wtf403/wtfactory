@@ -203,15 +203,17 @@ const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
 /**
  * The next board item a scheduled scan should work on (null when idle).
  *
- * Closed issues and duplicate project items are ignored, and within a phase
- * Priority (High > Medium > Low) breaks ties, then the oldest issue number.
- * One item per run: the caller dispatches exactly one session.
+ * Closed issues, duplicate project items and items carrying the `blocked` label
+ * are ignored, and within a phase Priority (High > Medium > Low) breaks ties,
+ * then the oldest issue number. One item per run: the caller dispatches exactly
+ * one session.
  */
 export function pickScanItem(items) {
   const seen = new Set();
   const open = (items || []).filter((i) => {
     if (!i) return false;
     if (String(i.state || 'OPEN').toUpperCase() === 'CLOSED') return false;
+    if (i.blocked) return false; // `blocked` is a label convention, not a Status column
     if (seen.has(i.number)) return false; // the same issue can be on the board twice
     seen.add(i.number);
     return true;
@@ -235,9 +237,9 @@ export function parseProjectUrl(url) {
   return { kind: m[1] ? 'organization' : 'user', owner: m[1] || m[2], number: Number(m[3]) };
 }
 
-/** GraphQL document that reads Status, Priority and open/closed state for every item of one project. */
+/** GraphQL document that reads Status, Priority, labels and open/closed state for every item of one project. */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100){nodes{id content{... on Issue{number state}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100){nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
 }
 
 /** Telemetry fields the controller writes back, by Projects V2 type. */
@@ -260,9 +262,11 @@ export function boardState(payload) {
     if (number === undefined || number === null) continue;
     const item = {
       id: node.id || null, number: Number(number), status: null, state: null, priority: null,
-      attempt: 0, pr: null, headSha: null, ciStatus: null, blockerReason: null,
+      blocked: false, attempt: 0, pr: null, headSha: null, ciStatus: null, blockerReason: null,
     };
     if (node.content.state) item.state = String(node.content.state).toUpperCase();
+    const labels = (node.content.labels?.nodes || []).map((l) => String(l?.name || '').toLowerCase());
+    item.blocked = labels.includes('blocked');
     for (const fv of node.fieldValues?.nodes || []) {
       const name = fv && fv.field && fv.field.name;
       if (!name) continue;
@@ -296,9 +300,9 @@ export function statusFromProjectItems(payload, issue) {
   return null;
 }
 
-/** Every board item as { number, status, state, priority }, in board order. */
+/** Every board item as { number, status, state, priority, blocked }, in board order. */
 export function itemsFromProjectPayload(payload) {
-  return boardState(payload).items.map(({ number, status, state, priority }) => ({ number, status, state, priority }));
+  return boardState(payload).items.map(({ number, status, state, priority, blocked }) => ({ number, status, state, priority, blocked }));
 }
 
 /** Read every item of the Projects V2 board. Throws when it cannot be read. */
