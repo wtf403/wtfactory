@@ -15,6 +15,7 @@ import {
   policyReview,
   listChangedFiles,
   linkedNumbers,
+  isDirectInvocation,
   prNumberFromUrl,
   prItemNumber,
   planSync,
@@ -28,6 +29,7 @@ import {
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CI_STATUSES as CI_STATUS_OPTIONS } from '../lib/board.js';
@@ -367,4 +369,15 @@ test('syncBoard surfaces a GraphQL error instead of writing nothing silently', (
   assert.equal(parseProjectUrl('https://github.com/users/o/projects/2').kind, 'user');
   assert.equal(parseProjectUrl('nope'), null);
   assert.equal(STATUSES.at(-1), 'Completed');
+});
+
+test('isDirectInvocation compares resolved paths, not basenames (T-089)', () => {
+  const here = new URL('../.github/factory/board-sync.mjs', import.meta.url);
+  assert.equal(isDirectInvocation(fileURLToPath(here), here.href), true);
+  // A different file with the same basename must not trigger main().
+  assert.equal(isDirectInvocation(fileURLToPath(new URL('./other/board-sync.mjs', here)), here.href), false);
+  // A Windows-style argv must not crash (and never matches a POSIX module path).
+  assert.equal(isDirectInvocation('C:\\repo\\board-sync.mjs', here.href), false);
+  assert.equal(isDirectInvocation('', here.href), false);
+  assert.equal(isDirectInvocation(fileURLToPath(here), 'not a url'), false);
 });

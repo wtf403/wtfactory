@@ -44,4 +44,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
-        run: node .github/factory/verifier.mjs
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Run the verifier, and the board helpers it imports, exactly as they
+          # existed on the base commit. The checkout is the pull request, so
+          # running its own copy would let a PR weaken the check that judges it
+          # (the same rule the policy file follows).
+          base="${BASE_SHA:-}"
+          if [ -z "$base" ]; then
+            base=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .base.sha)
+          fi
+          if [ -z "$base" ] || [ "$base" = "null" ]; then
+            echo "no base commit for pull request $PR_NUMBER: cannot verify independently" >&2
+            exit 1
+          fi
+          mkdir -p .factory-verify
+          for f in verifier.mjs board-sync.mjs; do
+            if ! git show "$base:.github/factory/$f" > ".factory-verify/$f"; then
+              echo "the base commit $base has no .github/factory/$f: cannot verify independently" >&2
+              exit 1
+            fi
+          done
+          node .factory-verify/verifier.mjs

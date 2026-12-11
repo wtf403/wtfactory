@@ -20,11 +20,36 @@
  * Input is the standard GitHub event payload ($GITHUB_EVENT_PATH); no event
  * field is passed as an env var, so a multi-line PR body cannot break a run.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const STATUSES = ['TODO', 'Analytics', 'InProgress', 'Test', 'Review', 'Completed'];
 export const STATUS_RANK = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
+
+/**
+ * Was this module started as a program, or imported by another one?
+ *
+ * Compare the resolved filesystem paths, not string suffixes: `argv[1]` is a
+ * native path (backslashes on Windows, which an `import.meta.url` suffix match
+ * never contains) and two different files can share a basename.
+ */
+export function isDirectInvocation(argv1, moduleUrl) {
+  if (!argv1) return false;
+  let modulePath;
+  try {
+    modulePath = fileURLToPath(moduleUrl);
+  } catch {
+    return false;
+  }
+  // Resolve symlinks too: Node loads a module by its real path, so on macOS
+  // `/var/...` (argv) and `/private/var/...` (import.meta.url) are one file.
+  const canonical = (p) => {
+    try { return realpathSync(p); } catch { return resolve(p); }
+  };
+  return canonical(modulePath) === canonical(argv1);
+}
 /** Statuses a human sets deliberately; the sync never overwrites them. */
 export const HUMAN_STATUSES = ['Analytics'];
 export const CLOSING_KEYWORDS = ['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved'];
@@ -478,7 +503,7 @@ function main() {
   syncBoard({ projectUrl, info, policy });
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+const invokedDirectly = isDirectInvocation(process.argv[1], import.meta.url);
 if (invokedDirectly) {
   try { main(); } catch (e) { console.error(e.message); process.exit(1); }
 }
