@@ -8,6 +8,7 @@ Documentation, empirical analysis, and architectural roadmaps for **wtfactory**,
 docs/
 ├── README.md               # Overview of documentation and local research corpus
 ├── ANALYSIS.md             # Deep architectural gap analysis and prioritized roadmap for wtfactory
+├── orchestration.md        # The board state machine, its actors and every guard
 └── darkfactory/            # Complete synchronized corpus from darkfactory.dev
     ├── manifest.json       # Ingestion metadata, content counts, and sync timestamps
     ├── stats.json          # High-level corpus metrics
@@ -42,6 +43,7 @@ download it from [darkfactory.dev](https://darkfactory.dev) and replace the dire
 ## Key Document Links
 
 - [Complete Gap Analysis & Roadmap for wtfactory](ANALYSIS.md)
+- [Orchestration: state machine and guards](orchestration.md)
 - [Factory Atlas Subsystems Index](darkfactory/factory/INDEX.md)
 - [Blog Essays Index](darkfactory/blog/INDEX.md)
 - [Daily Newsletter Editions Index](darkfactory/news/INDEX.md)

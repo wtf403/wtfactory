@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 49: T-063 recorded blocked)
+Last updated: 2026-12-11 (cycle 50: T-064 orchestration doc shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -111,6 +111,14 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   wtf403, and both the repo `NPM_TOKEN` and the local `~/.npmrc` token are unauthorized. Rotating the
   npm token and updating the repo secret is a human credential decision. The auto-publish loop hides
   this by tagging a new version on every push (it refuses to reuse a tagged version).
+- **T-064** one document for the state machine: `docs/orchestration.md` now states who may move a
+  board card (Status table with the owner of each transition), draws the state diagram, names the
+  actors (controller, delivery sync, AW, installer) and tabulates every guard with what it stops
+  (concurrency groups, the claim key + 2 h TTL + release marker, the live-run check, trusted authors,
+  digits-only numbers, the steering cap, admission dedupe, the `blocked` label, scan phase preference,
+  forward-only Status, the policy gate and the fail-closed preflights). It also records the rule that
+  reconciles the AW's Step 0 with the controller: the controller owns claims and scanning, the AW
+  never scans or claims. Indexed from `docs/README.md`.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
