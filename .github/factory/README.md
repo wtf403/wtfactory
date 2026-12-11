@@ -52,6 +52,8 @@ fails the dispatch. `CI Status` is owned by the workflow that runs the checks, a
 ## Working
 
 Move a card to a phase, or dispatch `factory session`. The controller claims the
-item, names a chat thread, and dispatches the agentic workflow. Steer by
-commenting `factory-steer: <instruction>` on the issue or pull request.
+item, names a chat thread, and dispatches the agentic workflow. A scan skips an
+item labeled `blocked` until a human removes the label, so a blocked delivery is
+never picked twice. Steer by commenting `factory-steer: <instruction>` on the issue
+or pull request.
 

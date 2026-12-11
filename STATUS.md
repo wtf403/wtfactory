@@ -150,10 +150,11 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-A fresh audit of the research reports produced T-045 (board admission, F5) and T-046 (the action
-lock in the setup commit, P2-2), both DONE: the remaining P1s need a live environment or a product
-decision, so the next tasks again come from the audit list below. `node scripts/factory-manager.mjs`
-reports "none ready" until a new task is added.
+A fresh audit of the research reports produced T-045 (board admission, F5), T-046 (the action lock
+in the setup commit, P2-2) and T-047 (a blocked item is skipped by the scan, F7 remainder), all
+DONE: the remaining P1s need a live environment or a product decision, so the next tasks again come
+from the audit list below. `node scripts/factory-manager.mjs` reports "none ready" until a new task
+is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1036,3 +1037,28 @@ instead of dying with the temp clone. The regression test runs a real `git init`
 creates the action lock and the workflow files, stages them through the same helper and asserts
 every file is in the index.
 Files: lib/setup.js, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-047] Skip a blocked board item in the scheduled scan
+Status: DONE
+Source: docs/research/board-layer.md (F7 remainder)
+Evidence:
+  $ npm test
+  ℹ tests 117 · pass 117 · fail 0   (exit 0)
+
+  $ node --check .github/factory/chat-session.mjs
+  (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0)
+Acceptance: The scan skips an item whose issue carries the `blocked` label and picks the next
+eligible item.
+Fix: `boardStatusQuery` reads `labels(first:20)` for each issue, `boardState` sets `blocked`
+(case-insensitive label match) on every item, `itemsFromProjectPayload` exposes it and
+`pickScanItem` filters blocked items exactly like closed ones. Both workflow docs and
+`.github/factory/README.md` state the rule. Live board verification is still pending.
+Files: .github/factory/chat-session.mjs, test/chat-session.test.js, templates/factory.md,
+.github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
+STATUS.md, .factory/state.json

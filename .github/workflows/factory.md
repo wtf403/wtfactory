@@ -123,6 +123,8 @@ TODO -> Analytics -> InProgress -> Test -> Review -> Completed
 Status columns are matched case-insensitively (`in progress` == `InProgress`).
 `Blocked` is a label convention, not a Status column: an item in an unknown
 column gets a needs-info comment and a failed run instead of stopping silently.
+A scheduled scan also skips an item carrying the `blocked` label until a human
+removes it and moves the card back.
 ```
 
 Board movement is done by humans dragging cards. The agent reads Status,

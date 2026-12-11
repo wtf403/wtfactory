@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 33,
-  "last_cycle_at": "2026-12-11T15:55:00.000Z",
-  "last_task": "T-046",
+  "cycle": 34,
+  "last_cycle_at": "2026-12-11T16:10:00.000Z",
+  "last_task": "T-047",
   "backlog": [
     {
       "id": "T-001",
@@ -720,6 +720,22 @@
       ],
       "notes": "setupCommitPaths(extra) returns ['-A', '.github', ...extras] and stepWorkflows uses it for git add. Behavioural test runs a real `git init` in a temp dir, creates .github/aw/actions-lock.json + the workflow files and asserts all of them are staged. npm test 117/117, init dry run exit 0.",
       "updated_at": "2026-12-11T15:55:00.000Z"
+    },
+    {
+      "id": "T-047",
+      "title": "Skip a blocked board item in the scheduled scan",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F7 remainder)",
+      "status": "done",
+      "why": "`Blocked` is a label convention, but the scan never read issue labels: an item a human had labeled blocked was still picked and dispatched while its Status was a phase, so a blocked delivery could be worked twice.",
+      "acceptance": "The scan skips an item whose issue carries the `blocked` label and picks the next eligible item.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery now reads labels(first:20); boardState sets `blocked` on each item (case-insensitive label match); itemsFromProjectPayload exposes it; pickScanItem filters blocked items like closed ones. Tests cover blocked parsing and scan skipping; both workflow docs and .github/factory/README.md state the rule. npm test 117/117, gh aw compile 0 warnings, init dry run exit 0. Live board verification pending.",
+      "updated_at": "2026-12-11T16:10:00.000Z"
     }
   ],
   "last_checks": {
