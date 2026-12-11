@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 35: T-048 shipped)
+Last updated: 2026-12-11 (cycle 36: T-049 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -50,7 +50,10 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `factory-board-sync.yml` move a card forward on PR/issue events (`Test` → `Review` → `Completed`),
   write `CI Status` from PR check runs, and never overwrite a `blocked`/`Analytics` item or an
   unknown column. `Completed` is now reachable without a human drag (F6).
-- Release tags: v0.1.16 … v0.1.49.
+- **T-049** docs validation (D16): `test/docs.test.js` checks the corpus manifest/stats against the
+  real files, every count claimed in `docs/README.md`/`docs/ANALYSIS.md` against the corpus, and
+  every relative link in the bridge docs and corpus indexes.
+- Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -62,7 +65,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 131 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 134 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
@@ -157,8 +160,9 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 35 shipped T-048 (delivery-event Status transitions, F6). The backlog is drained again:
-`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Cycles 35–36 shipped T-048 (delivery-event Status transitions, F6) and T-049 (docs count/link
+validation, D16). The backlog is drained again: `node scripts/factory-manager.mjs` reports
+"none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -166,9 +170,9 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-Still locally verifiable from the audit: **D16** no docs link/count validation, **P2-7** the
-controller duplicates `gh.js` helpers (deliberate: it ships standalone), and the board writes of
-T-045/T-047/T-048 (only verifiable on a live Projects V2 board).
+Still locally verifiable from the audit: **P2-7** the controller duplicates `gh.js` helpers
+(deliberate: it ships standalone), and the board writes of T-045/T-047/T-048 (only verifiable on a
+live Projects V2 board).
 
 ## 6. Task log
 
@@ -1102,3 +1106,30 @@ Files: .github/factory/board-sync.mjs, .github/workflows/factory-board-sync.yml,
 package.json, test/board-sync.test.js, test/setup.test.js, README.md, .github/factory/README.md,
 templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
 STATUS.md, .factory/state.json
+
+### [T-049] Validate the docs against the corpus (counts and links)
+Status: DONE
+Source: docs/research/factory-docs.md (D16)
+Evidence:
+  $ node --test test/docs.test.js
+  ✔ the corpus manifest, stats and files agree (regression: D16)
+  ✔ every count claimed in docs/README.md and docs/ANALYSIS.md matches the corpus (regression: D16)
+  ✔ every relative link in the bridge docs and corpus indexes resolves (regression: D16)
+  ℹ tests 3 · pass 3 · fail 0   (exit 0)
+
+  $ # drift check: README changed to "426 daily newsletter editions"
+  $ node --test test/docs.test.js
+  ✖ every count claimed in docs/README.md and docs/ANALYSIS.md matches the corpus (regression: D16)
+    AssertionError [ERR_ASSERTION]: docs/README.md: news editions claim 426 != corpus 425
+  (file reverted; the suite is green again)
+
+  $ npm test
+  ℹ tests 134 · pass 134 · fail 0   (exit 0)
+Acceptance: A stale corpus count or a dead relative link in the docs fails `npm test`.
+Fix: new `test/docs.test.js`. It derives the corpus truth from the files and JSON (425 news
+editions, 681 stories, 32 thread watches, 327 terms, 791 nodes / 2,279 edges, 21 subsystems,
+9 essays), asserts manifest.json and stats.json agree with it, then extracts every
+"<number> <unit>" claim from docs/README.md and docs/ANALYSIS.md and asserts it equals the corpus
+count. It also resolves every relative markdown link in both bridge docs plus the factory/blog/news
+INDEX files and glossary.md. Proven red on a one-number edit and green after reverting.
+Files: test/docs.test.js, STATUS.md, .factory/state.json
