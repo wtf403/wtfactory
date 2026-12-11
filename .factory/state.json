@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 42,
-  "last_cycle_at": "2026-12-11T20:05:00.000Z",
-  "last_task": "T-055",
+  "cycle": 43,
+  "last_cycle_at": "2026-12-11T20:25:00.000Z",
+  "last_task": "T-056",
   "backlog": [
     {
       "id": "T-001",
@@ -862,6 +862,21 @@
       ],
       "notes": "Added the Chat session model section (harness-neutral) and the factory label to the template; the repo workflow's section now uses the same neutral wording. New regression test renders the template and compares the body after the frontmatter to .github/workflows/factory.md, dropping only the per-install Board project and Harness lines and normalizing whitespace. Lock recompiled (0 warnings). npm test 144/144.",
       "updated_at": "2026-12-11T20:05:00.000Z"
+    },
+    {
+      "id": "T-056",
+      "title": "Validate githubConfigUrl before it enters the scale set",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A12)",
+      "status": "done",
+      "why": "renderScaleSet substituted githubConfigUrl into a double-quoted YAML scalar without validation, and githubConfigUrlFor built it from the raw --org/--repo text: a quote or newline injected arbitrary keys into arc-scaleset.yaml.",
+      "acceptance": "A config URL containing a quote/newline (or not being an http(s) URL) is rejected, and owner/repo must be a GitHub slug.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "configUrlValue() runs the existing tokenValue guard plus a URL/protocol check in renderScaleSet; githubConfigUrlFor validates OWNER (login regex) and OWNER/REPO (single slash, repo charset) before building the URL. Two regression tests cover YAML injection and malformed slugs. npm test 146/146.",
+      "updated_at": "2026-12-11T20:25:00.000Z"
     }
   ],
   "last_checks": {
