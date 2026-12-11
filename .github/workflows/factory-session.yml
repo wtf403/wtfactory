@@ -60,7 +60,6 @@ jobs:
           FACTORY_SCAN: ${{ github.event.inputs.scan }}
           PROJECT_URL: ${{ vars.PROJECT_URL }}
           GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
-          AGENT_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           extra=""
           if [ -z "$FACTORY_NUMBER" ] || [ "$FACTORY_SCAN" = "true" ]; then extra="--scan"; fi

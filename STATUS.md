@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 29: T-042 shipped)
+Last updated: 2026-12-11 (cycle 30: T-043 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -38,7 +38,10 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `factory-steer:` text to the dispatched run as the `steer` workflow input (capped at 4000
   chars); both workflow docs declare it and tell the agent it may redirect the work, never the
   process.
-- Release tags: v0.1.16 … v0.1.43.
+- **T-043** controller entry point hardened: the work-item number must be digits before it is
+  used in an API path or dispatch input (`itemNumber()`), and the session step no longer exports
+  `OPENAI_API_KEY` as an unread `AGENT_API_KEY`.
+- Release tags: v0.1.16 … v0.1.44.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -145,7 +148,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-042. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-043. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -940,3 +943,27 @@ Fix: `steerText()` joins the parsed steering (newline-separated, capped at `STEE
 Step 0 item 4 says it may redirect the work but never the process or the standing rules. The lock
 was recompiled.
 Files: .github/factory/chat-session.mjs, templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-043] Validate the work-item number and stop exporting an unread model key
+Status: DONE
+Source: docs/research/github-layer.md (P1-4), docs/research/board-layer.md (P2-5 remainder)
+Evidence:
+  $ npm test
+  ✔ the work-item number is digits only before it reaches an API path (regression: P1-4)
+  ✔ the session controller step is not handed the model key (regression: P2-5)
+  ℹ tests 109 · pass 109 · fail 0   (exit 0)
+
+  $ FACTORY_NUMBER='12/../x' node .github/factory/chat-session.mjs --dry-run; echo $?
+  Invalid work item number "12/../x": expected digits only
+  1
+  $ FACTORY_NUMBER=12 node .github/factory/chat-session.mjs --dry-run | head -3
+  { "repo": "", "number": "12", "harness": "codex", ...
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run  → exit 0
+Acceptance: A value from a dispatch input cannot redirect an API path, and the session step
+carries no secret the controller does not read.
+Fix: `itemNumber()` trims and rejects anything but digits (empty stays empty); it is applied to
+`FACTORY_NUMBER`/`FACTORY_ISSUE` and to the scanned item's number before any `repos/…/issues/<n>`
+path or dispatch input. `AGENT_API_KEY: ${{ secrets.OPENAI_API_KEY }}` is removed from the
+controller step in `factory-session.yml` (nothing read it).
+Files: .github/factory/chat-session.mjs, .github/workflows/factory-session.yml, test/chat-session.test.js, STATUS.md, .factory/state.json

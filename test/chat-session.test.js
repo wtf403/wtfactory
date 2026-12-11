@@ -30,6 +30,7 @@ import {
   dispatchArgs,
   steerText,
   STEER_INPUT_MAX,
+  itemNumber,
   STATUSES as SESSION_STATUSES,
   PHASES as SESSION_PHASES,
 } from '../.github/factory/chat-session.mjs';
@@ -293,6 +294,21 @@ test('both workflow docs declare the steer input and use it (regression: F8)', (
     assert.match(doc, /^\s+steer:\n\s+description:/m, `${path} declares the steer input`);
     assert.match(doc, /inputs\.steer/, `${path} tells the agent to use inputs.steer`);
   }
+});
+
+test('the work-item number is digits only before it reaches an API path (regression: P1-4)', () => {
+  assert.equal(itemNumber(' 12 '), '12');
+  assert.equal(itemNumber(''), '');
+  assert.equal(itemNumber(null), '');
+  for (const bad of ['12/../x', '../../repos', 'abc', '12 34', '-1', '1e3']) {
+    assert.throws(() => itemNumber(bad), /expected digits only/, `${bad} must be rejected`);
+  }
+});
+
+test('the session controller step is not handed the model key (regression: P2-5)', () => {
+  const session = readFileSync('.github/workflows/factory-session.yml', 'utf8');
+  const step = session.slice(session.indexOf('- name: claim, collect steering'));
+  assert.doesNotMatch(step.split('run: |')[0], /OPENAI_API_KEY|AGENT_API_KEY/);
 });
 
 test('the session controller is the only board scanner (regression: F9)', () => {
