@@ -1,6 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prUrlFrom, openSetupPr } from '../lib/setup.js';
+import { prUrlFrom, openSetupPr, gatewayPolicy, gatewayHost } from '../lib/setup.js';
+
+test('gatewayPolicy has no default endpoint (regression: P0-7)', () => {
+  const p = gatewayPolicy('');
+  assert.equal(p.base, '');
+  assert.match(p.error, /--pi-base/);
+  assert.equal(gatewayPolicy(undefined).error, gatewayPolicy('').error);
+});
+
+test('gatewayPolicy accepts https and trims trailing slashes', () => {
+  assert.deepEqual(gatewayPolicy('https://gw.example.com/v1/'), { base: 'https://gw.example.com/v1' });
+});
+
+test('gatewayPolicy refuses plaintext http to a non-loopback host', () => {
+  const p = gatewayPolicy('http://77.110.124.102:8081');
+  assert.match(p.error, /clear text/);
+  assert.match(p.error, /--insecure-http/);
+});
+
+test('gatewayPolicy allows loopback http but warns', () => {
+  const p = gatewayPolicy('http://127.0.0.1:8080');
+  assert.equal(p.error, undefined);
+  assert.match(p.warning, /plaintext HTTP/);
+  assert.equal(gatewayPolicy('http://localhost:8080').error, undefined);
+});
+
+test('gatewayPolicy allows http only with an explicit opt-in, and still warns', () => {
+  const p = gatewayPolicy('http://10.0.0.5:8081', { allowHttp: true });
+  assert.equal(p.error, undefined);
+  assert.match(p.warning, /clear text/);
+});
+
+test('gatewayPolicy rejects non-http schemes and junk', () => {
+  assert.match(gatewayPolicy('ftp://x/y').error, /http\(s\)/);
+  assert.match(gatewayPolicy('not a url').error, /Invalid/);
+  assert.equal(gatewayHost('https://gw.example.com:8443/v1'), 'gw.example.com');
+});
 
 const PR_URL = 'https://github.com/o/r/pull/42';
 

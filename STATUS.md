@@ -23,11 +23,12 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   section pins `runnerScaleSetName` to the workflow label, omits `runnerGroup` unless explicitly
   requested, and prints the `kubectl create secret arc-github-secret` step (T-007). The shipped AW now
   sets `run-name: factory #<issue>` so the controller's live-run check can match a dispatched run
-  (T-008). The default model gateway is still plaintext `http://77.110.124.102:8081` (T-010) and the
-  helm `--set githubConfigUrl` still shows a literal `<OWNER>` placeholder (A4).
+  (T-008). There is no default model gateway any more: without `--pi-base`/`PI_PROVIDER_BASE_URL` the
+  dry run warns and uses a `<model-gateway>` placeholder, while a real run exits 1 (T-010); plaintext
+  http is refused unless it is loopback or `--insecure-http` is passed. The helm `--set githubConfigUrl`
+  still shows a literal `<OWNER>` placeholder (A4).
   Note: during the cycle-6 brief a transient GitHub API 504 made this check fail (`Repo not found`);
   re-running it minutes later passed with exit 0.
-- `npm test` covers the setup PR step, `defaultBranch()` and ARC scale-set rendering behaviourally (13 node:test cases).
 
 ## 2. Research chat salvage
 
@@ -59,7 +60,9 @@ Installer / GitHub layer:
   (`templates/agent-factory/create-app.html`), and `init` checks `repoExists` before printing any App
   hint → **FIXED (T-006)**.
 - Default App slug `wtfactory` is the maintainer's App; no ownership check.
-- Default model gateway is plaintext HTTP to a hard-coded public IP.
+- Default model gateway was plaintext HTTP to a hard-coded public IP → **FIXED (T-010)**: no default;
+  `gatewayPolicy()` requires an explicit https URL, refuses non-loopback http unless `--insecure-http`,
+  and warns whenever http is used.
 - Session controller installed into target repos: still open (T-015), but the controller itself now
   reads the board, honours claim release and TTL, and filters untrusted commenters (T-008, T-009).
 
@@ -94,8 +97,8 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Chosen by the manager: see `node scripts/factory-manager.mjs`. Next top item is **T-010** (P1):
-remove the plaintext-HTTP default model gateway.
+Chosen by the manager: see `node scripts/factory-manager.mjs`. Next top item is **T-011** (P1):
+harden the template workflow (fail-closed, least privilege).
 
 ## 6. Task log
 
@@ -369,3 +372,36 @@ Fix: the manifest page + manifest JSON live in `templates/agent-factory/` (alrea
 `templates/**/*` files glob) and `lib/app.js:manifestDir()` resolves them from the module; `init`
 checks `repoExists` before the App step, so a missing repo exits before any hint.
 Files: lib/app.js, templates/agent-factory/*, bin/wtfactory.js, test/app.test.js, STATUS.md, .factory/state.json
+
+### [T-010] Remove plaintext-HTTP default model gateway
+Status: DONE
+Evidence:
+  $ npm test
+  ✔ gatewayPolicy has no default endpoint (regression: P0-7)
+  ✔ gatewayPolicy refuses plaintext http to a non-loopback host
+  ✔ gatewayPolicy allows loopback http but warns
+  ✔ gatewayPolicy allows http only with an explicit opt-in, and still warns
+  ℹ tests 31 · pass 31 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory        # no --pi-base, real run
+  ■  No model gateway: pass --pi-base https://HOST or set PI_PROVIDER_BASE_URL
+  (exit 1, before any GitHub call)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  ■  No model gateway: pass --pi-base https://HOST or set PI_PROVIDER_BASE_URL
+  │  (dry) gh variable set PI_PROVIDER_BASE_URL --repo wtf403/wtfactory --body <model-gateway>
+  (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run --pi-base http://77.110.124.102:8081
+  ■  Refusing plaintext HTTP gateway http://77.110.124.102:8081: the model key would be sent in
+     clear text. Use https, or pass --insecure-http for a trusted network.
+
+  $ PI_PROVIDER_BASE_URL=https://gw.example.com node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  │  (dry) gh variable set PI_PROVIDER_BASE_URL --repo wtf403/wtfactory --body https://gw.example.com
+Acceptance: No plaintext public-IP default; require an explicit URL or default to a documented HTTPS
+endpoint, and print a warning when http is used.
+Fix: `gatewayPolicy()` in lib/setup.js is the single policy: no default endpoint, https required
+except loopback or an explicit `--insecure-http`, and any http use warns (the key travels there).
+`cmdInit` applies it before any GitHub call (real run exits 1 on error), keeps a `<model-gateway>`
+placeholder for dry runs, and `--help`/README document that there is no default.
+Files: bin/wtfactory.js, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json
