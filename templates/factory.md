@@ -1,7 +1,8 @@
 ---
 run-name: "factory #${{ inputs.issue_number || '' }}"
 on:
-  schedule: every 15 minutes
+  # No schedule: the session controller (.github/workflows/factory-session.yml)
+  # owns board scanning and dispatches one run per work item (regression: F9).
   issues:
     types: [labeled]
     names: [analytics, implement, ready]
@@ -61,11 +62,11 @@ runner:
   topology: arc-dind
 timeout-minutes: 60
 concurrency:
-  # One group per issue for dispatches; every scheduled scan shares one group so
-  # two scans never pick the same board item (regression: F9).
-  group: factory-${{ github.event.inputs.issue_number || 'factory-scan' }}
+  # One group per work item, shared by dispatches and label events; never cancel
+  # an in-flight session (regression: F9).
+  group: factory-${{ github.event.inputs.issue_number || github.event.issue.number || 'factory' }}
   cancel-in-progress: false
-  job-discriminator: ${{ github.event.inputs.issue_number || 'factory-scan' }}
+  job-discriminator: ${{ github.event.inputs.issue_number || github.event.issue.number || 'factory' }}
 safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
@@ -129,13 +130,12 @@ a fresh clone with board access can continue any delivery.
 
 ## Step 0 — resolve and claim (every run starts here)
 
-1. Resolve the work item: from the label event, from `inputs.issue_number`,
-   or (scheduled run) by scanning the board for
-   `__PHASE_LIST__`. Handle at most one item per run,
-   preferring InProgress, then Test, then Review, then Analytics; skip closed
-   issues and duplicate board items, and within a phase prefer
-   Priority High > Medium > Low, then the oldest issue.
-   Nothing actionable -> stop silently.
+1. Resolve the work item: from the label event or from `inputs.issue_number`.
+   Board scanning belongs to the session controller
+   (`.github/factory/chat-session.mjs`): it picks one item from
+   `__PHASE_LIST__` (skipping closed and duplicate items, Priority
+   High > Medium > Low, then the oldest issue) and dispatches this workflow with
+   the number. Never scan the board here. Nothing named -> stop silently.
 2. Claim check: if the item is already being worked (open PR on the same head
    with a live run, or a fresh InProgress claim comment), stop silently.
    Never run two controllers for one delivery.
@@ -202,5 +202,5 @@ a fresh clone with board access can continue any delivery.
 - One delivery owns one branch and one pull request. Identity conflicts stop
   for a human decision; never open a second pull request, never overwrite a
   branch.
-- Keep runs cheap: scheduled scans exit after one board read when idle;
+- Keep runs cheap: a run with nothing actionable exits after one board read;
   repairs reuse evidence instead of re-running the world.
