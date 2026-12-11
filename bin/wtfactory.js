@@ -2,7 +2,7 @@
 // npx wtfactory — install the factory (App + board + AW + runner) into any repo.
 import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
-import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner } from '../lib/setup.js';
+import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner, gatewayPolicy } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
 
@@ -23,7 +23,8 @@ init options:
   --app <slug>          GitHub App slug (default: ${DEFAULT_APP_SLUG})
   --runner <label>      ARC scale-set label (default: arc-factory)
   --board-title <t>     (default: Agent Factory)
-  --pi-base <url>       Pi gateway base URL
+  --pi-base <url>       model gateway base URL (no default; or PI_PROVIDER_BASE_URL)
+  --insecure-http       allow a plaintext http:// gateway (loopback is always allowed)
   --pi-model <name>     Pi model id
   --board-url <url>     reuse existing board, skip creation
   --no-app              skip opening the App install page
@@ -96,11 +97,22 @@ async function cmdInit() {
     appSlug: flag('app', DEFAULT_APP_SLUG),
     runnerLabel: flag('runner', 'arc-factory'),
     boardTitle: flag('board-title', 'Agent Factory'),
-    piBase: flag('pi-base', process.env.PI_PROVIDER_BASE_URL || 'http://77.110.124.102:8081'),
+    piBase: flag('pi-base', process.env.PI_PROVIDER_BASE_URL || ''),
     piModel: flag('pi-model', process.env.PI_MODEL || 'claude-sonnet-4.5'),
     boardUrl: flag('board-url', null),
   };
   s.intro(`wtfactory init ${repo}${dry ? ' (dry run)' : ''}`);
+  // No built-in model gateway: a default endpoint would ship the user's model
+  // key to an address they never chose.
+  const gw = gatewayPolicy(opts.piBase, { allowHttp: Boolean(flag('insecure-http', false)) });
+  if (gw.error) {
+    s.log.error(gw.error);
+    if (!dry) process.exit(1);
+  }
+  if (gw.warning) s.log.warn(gw.warning);
+  // Dry runs render the plan only; keep a visible placeholder instead of failing
+  // (and never render a gateway the policy just refused).
+  opts.piBase = gw.error ? '<model-gateway>' : gw.base;
   const missing = preflight();
   if (missing.length) { s.log.error(`Missing: ${missing.join(', ')}`); process.exit(1); }
   if (!repoExists(repo)) {

@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 8,
-  "last_cycle_at": "2026-12-11T11:11:49.992Z",
-  "last_task": "T-010",
+  "cycle": 9,
+  "last_cycle_at": "2026-12-11T11:18:03.969Z",
+  "last_task": "T-011",
   "backlog": [
     {
       "id": "T-001",
@@ -159,13 +159,15 @@
       "priority": "P1",
       "phase": 2,
       "source": "docs/research/installer-flow.md, github-layer.md (P0-7)",
-      "status": "open",
+      "status": "done",
       "why": "bin/wtfactory.js:96 defaults PI_PROVIDER_BASE_URL to http://77.110.124.102:8081, sending model traffic in clear text to a hard-coded IP.",
       "acceptance": "No plaintext public-IP default; require an explicit URL or default to a documented HTTPS endpoint, and print a warning when http is used.",
       "verify": [
         "node --check bin/wtfactory.js",
         "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | grep -i 'PI_PROVIDER_BASE_URL'"
-      ]
+      ],
+      "notes": "No built-in gateway: gatewayPolicy() requires --pi-base/PI_PROVIDER_BASE_URL (real runs exit 1 without it), refuses plaintext http to non-loopback hosts unless --insecure-http, and warns on any http. Dry runs render a placeholder. test/setup.test.js covers the policy.",
+      "updated_at": "2026-12-11T11:17:28.740Z"
     },
     {
       "id": "T-011",
