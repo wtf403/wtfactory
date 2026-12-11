@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 68: T-091 reads every field value, project and field page, PR #132)
+Last updated: 2026-12-12 (cycle 69: T-092 capped reads no longer decide board actions, PR #133)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,21 +273,27 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 68 shipped T-091 (#132): every field value of an item, every project of an owner and every
-field of a project is now read across pages (the nested fieldValues cursor by item id in both
-standalone scripts, `followPages` in `lib/board.js`), so a Status past page one can no longer be
-silently dropped. Cycle 65 shipped T-089 (#130): the verify gate no longer runs the pull request's own
-`verifier.mjs`/`board-sync.mjs` (it restores them from the base commit), the direct-invocation
-guards compare resolved paths, and the workflow step is executed as a test against a PR that
-neuters the verifier. Cycle 62 shipped T-082 (the independent verifier: the base test suite now runs against every pull
-request in a clean worktree, so a PR cannot pass by editing its own tests). Cycle 61 shipped T-081
-(the packed tarball is tested as an installed product) and cycle 60 shipped T-080 (the init re-run
-path has a real end-to-end regression test).
-`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Cycle 69 shipped T-092 (#133): the board queries of both standalone scripts now read each issue's
+labels and the project's fields at GitHub's per-connection maximum (100) instead of 20 and 50, the
+`gh run list`/`gh pr list` calls carry an explicit limit instead of gh's 30-item default, a read that
+hits its page cap is logged instead of returned as complete, and an already-existing admission label
+no longer aborts the install. Cycle 68 shipped T-091 (#132): every field value of an item, every
+project of an owner and every field of a project is read across pages (the nested fieldValues cursor
+by item id in both standalone scripts, `followPages` in `lib/board.js`), so a Status past page one can
+no longer be silently dropped. Cycle 65 shipped T-089 (#130): the verify gate no longer runs the pull
+request's own `verifier.mjs`/`board-sync.mjs` (it restores them from the base commit), the
+direct-invocation guards compare resolved paths, and the workflow step is executed as a test against
+a PR that neuters the verifier. Cycle 62 shipped T-082 (the independent verifier: the base test suite
+now runs against every pull request in a clean worktree, so a PR cannot pass by editing its own tests).
+Cycle 61 shipped T-081 (the packed tarball is tested as an installed product) and cycle 60 shipped
+T-080 (the init re-run path has a real end-to-end regression test).
+`node scripts/factory-manager.mjs` now reports T-093 ready: `init` reads the repository from
+`args[1]` blindly, so `wtfactory init --dry-run OWNER/REPO` (a flag before the repo) exits with a
+usage error, and `--repo` is not accepted at all.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
-choices, so the next cycle should either take one of those, re-audit a report against `main`, or
-continue roadmap Phase 3 with its isolated half (Phase 3.1: the verifier on its own runner job),
-which needs a real separate runner and a live AW run to verify.
+choices, so the next cycle should either take T-093, re-audit a report against `main`, or continue
+roadmap Phase 3 with its isolated half (Phase 3.1: the verifier on its own runner job), which needs a
+real separate runner and a live AW run to verify.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -2151,3 +2157,43 @@ Acceptance: every field value of an item, every project of an owner and every fi
 project is read across pages, with a regression test that fails on a single-page read.
 Files: lib/board.js, .github/factory/chat-session.mjs, .github/factory/board-sync.mjs,
 test/board.test.js, test/chat-session.test.js, test/board-sync.test.js, test/helpers/fake-gh.js
+
+### [T-092] Capped reads decided board actions: labels, fields and gh's list defaults
+Status: DONE (PR #133)
+Source: self-directed audit (the T-091 remainder: labels(first:20), fields(first:50), run/pr list default 30)
+Evidence:
+  $ npm test
+  ℹ tests 222 · pass 222 · fail 0   (exit 0; was 218)
+  $ node --test test/chat-session.test.js → 35 pass
+  $ node --test test/board-sync.test.js  → 28 pass
+  $ # the new assertions against the previous sources (git stash of the three source files)
+  ✖ the board query asks for every label and field GitHub will serve (T-092)
+  ✖ a board read that hits its page cap says so instead of returning half a board (T-092)
+  ✖ the sync board query asks for every label and field GitHub will serve (T-092)
+  ✖ a sync board read that hits its page cap says so (T-092)
+  ✖ main() reads the board, decides from it and plans the dispatch (no phase hint)
+  ✖ the install creates the admission label once (regression: F5 follow-up)
+  ℹ tests 116 · pass 110 · fail 6   (sources restored: 222 pass)
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                           → All good (exit 0)
+Fix: the item and field-value connections were followed (T-091), but each issue's
+`labels(first:20)` and the project's `fields(first:50)` were still single reads, and both
+`gh run list` and `gh pr list` took gh's 30-item default page. A `blocked` label past the cap is
+invisible, so the scan could dispatch an item a human parked and the sync could overwrite a human
+decision; a field id past the cap was skipped by the telemetry write; a live run missing from a
+truncated list lets a second agent dispatch onto the same branch, and a missing PR hides the head
+SHA the claim key is built from. Both standalone scripts now read labels and fields at GitHub's
+per-connection maximum (100), the run/pr list calls pass an explicit `--limit` (200 / 100, also
+the setup PR lookup), `readBoardPages`/`readItemFieldValues` log when the page cap is hit with
+another page pending instead of returning a partial read as complete, and `gh label create`
+failing with "already exists" (a label past the capped listing) no longer aborts the install.
+Acceptance: nested label/field reads use the per-connection maximum, gh list calls pass an
+explicit limit, a capped read is never silent, and the admission label tolerates an existing label
+- with regression tests that fail on the old code.
+Remaining (recorded, not hidden): a project with more than 100 fields or an issue with more than
+100 labels is still unhandled (GitHub's per-request maximum), and `lib/board.js`'s `followPages`
+(installer board creation) still returns silently on its page cap, where the caps are unreachable
+in practice.
+Files: .github/factory/chat-session.mjs, .github/factory/board-sync.mjs, lib/setup.js,
+test/chat-session.test.js, test/board-sync.test.js, test/chat-session-main.test.js,
+test/setup.test.js
