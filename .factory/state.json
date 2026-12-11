@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 66,
-  "last_cycle_at": "2026-12-11T21:40:03Z",
-  "last_task": "T-089",
+  "cycle": 67,
+  "last_cycle_at": "2026-12-11T21:57:21.756Z",
+  "last_task": "T-090",
   "backlog": [
     {
       "id": "T-001",
@@ -1414,6 +1414,24 @@
       ],
       "notes": "PR #130 merged: the verify step restores verifier.mjs + board-sync.mjs from the base commit (event base sha, gh fallback for dispatch) into .factory-verify/ and runs that copy; isDirectInvocation compares resolved paths. 4 workflow tests + 1 guard test, all red against the old workflow. Remaining: the workflow file itself is still PR-editable (pull_request_target/workflow_run design).",
       "updated_at": "2026-12-11T21:40:03Z"
+    },
+    {
+      "id": "T-090",
+      "title": "One GraphQL page of board items was read as the whole board",
+      "priority": "P1",
+      "phase": 5,
+      "source": "self-directed audit (.github/factory/chat-session.mjs items(first:100), .github/factory/board-sync.mjs boardQuery)",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "The session controller and the board sync read items(first:100) once, so every item past the first page was invisible: the scan skipped it, admission could duplicate it, telemetry missed it and a delivery for it never moved.",
+      "acceptance": "An item on a later board page is seen by the scan, admission, telemetry and the delivery sync, with a regression test that fails on the single-page read.",
+      "verify": [
+        "npm test",
+        "node --test test/chat-session.test.js",
+        "node --test test/board-sync.test.js"
+      ],
+      "notes": "PR #131 merged: both queries take an $after cursor with pageInfo and the reads follow it until hasNextPage is false (a broken cursor stops the walk); readBoard/syncBoard/writeTelemetry share the paginated read. 2 regression tests, both red on the old read.",
+      "updated_at": "2026-12-11T21:57:21.756Z"
     }
   ],
   "last_checks": {

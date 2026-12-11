@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 66: T-089 runs the verify gate from the base commit, PR #130)
+Last updated: 2026-12-12 (cycle 67: T-090 reads every board page, PR #131)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -2087,3 +2087,34 @@ needs a `pull_request_target` or `workflow_run` design (a separate product decis
 edit.
 Files: .github/workflows/factory-verify.yml, .github/factory/verifier.mjs,
 .github/factory/board-sync.mjs, test/verify-workflow.test.js, test/board-sync.test.js
+
+### [T-090] One GraphQL page of board items was read as the whole board
+Status: DONE (PR #131, merged)
+Source: self-directed audit of .github/factory/chat-session.mjs items(first:100), .github/factory/board-sync.mjs boardQuery
+Evidence:
+  $ npm test
+  ℹ tests 213 · pass 213 · fail 0   (exit 0; was 211)
+  $ node --test test/chat-session.test.js
+  ℹ tests 32 · pass 32 · fail 0   (exit 0)
+  $ node --test test/board-sync.test.js
+  ℹ tests 25 · pass 25 · fail 0   (exit 0)
+  $ # the same two new tests against the old single-page read
+  ✖ the board read follows every page, so an item past the first page is not dropped
+    actual: [ 1, 2 ] · expected: [ 1, 2, 101 ]
+  ✖ syncBoard reads every board page before deciding, so an item past the first page is still synced
+    actual: null · expected: 6
+  PR #131: verify pass, Install & Test (18/20/22) pass (sync still fails on the board credential, T-061)
+Fix: both controllers read `items(first:100)` exactly once, so every board item past
+the first page was invisible with no warning: a scheduled scan never saw them, admission
+compared against the truncated board and could re-add an issue as a duplicate item,
+dispatch telemetry skipped them, and a delivery event for such an item logged
+"nothing to sync" and never moved the card. The queries now select
+`pageInfo { hasNextPage endCursor }` and take an `$after` cursor; `readBoard`
+(chat-session, also used by the scan, admission and telemetry write-back) and `syncBoard`
+(board-sync) follow it while `hasNextPage` is true and merge the pages before deciding.
+A page that claims another page but has no usable cursor (missing or repeated
+`endCursor`) stops the walk instead of looping forever.
+Acceptance: an item on a later board page is seen by the scan, the admission check,
+telemetry and the delivery sync, with a regression test that fails on the single-page read.
+Files: .github/factory/chat-session.mjs, .github/factory/board-sync.mjs,
+test/chat-session.test.js, test/board-sync.test.js
