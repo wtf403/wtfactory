@@ -28,6 +28,7 @@ init options:
   --runner <label>      ARC scale-set label (default: arc-factory)
   --namespace <ns>      ARC runner namespace (default: arc-runners)
   --runner-group <g>    ARC runner group (default: omit → ARC joins Default)
+  --min-runners <n>     ARC minRunners, warm runners kept ready (default: 0)
   --max-runners <n>     ARC maxRunners (default: 8)
   --container-mode <m>  dind | kubernetes | kubernetes-novolume (default: dind)
   --board-title <t>     (default: Agent Factory)
@@ -89,7 +90,7 @@ async function cmdBoard() {
 async function cmdArc() {
   const org = value('org');
   const usage = () => console.error(`Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label]
-       [--namespace ns] [--runner-group g] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
+       [--namespace ns] [--runner-group g] [--min-runners n] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
        [--force]
 
 Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
@@ -109,11 +110,12 @@ Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
   } catch (e) { s.log.error(e.message); process.exit(1); }
   const namespace = value('namespace', 'arc-runners');
   const runnerGroup = value('runner-group', null);
+  const minRunners = value('min-runners', 0);
   const maxRunners = value('max-runners', 8);
   const containerMode = value('container-mode', 'dind');
   let p;
   try {
-    p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, maxRunners, containerMode }, { force: Boolean(flag('force', false)) });
+    p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, minRunners, maxRunners, containerMode }, { force: Boolean(flag('force', false)) });
   } catch (e) { s.log.error(e.message); process.exit(1); }
   s.log.success(`Wrote ${p} (githubConfigUrl: ${url})`);
   console.log('\n' + helmInstructions(label, { namespace }));
@@ -176,13 +178,14 @@ async function cmdInit() {
 
   const namespace = value('namespace', 'arc-runners');
   const runnerGroup = value('runner-group', null);
+  const minRunners = value('min-runners', 0);
   const maxRunners = value('max-runners', 8);
   const containerMode = value('container-mode', 'dind');
   let wf = null;
   let secrets = {};
   let label = opts.runnerLabel;
   try {
-    wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry, scaleSet: { owner, namespace, runnerGroup, maxRunners, containerMode } });
+    wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry, scaleSet: { owner, namespace, runnerGroup, minRunners, maxRunners, containerMode } });
     await stepAdmissionLabel({ repo, dry });
     secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes, appKey: app.appKey, appId: app.appId });
     label = await stepRunner({
@@ -194,6 +197,7 @@ async function cmdInit() {
       force: Boolean(flag('force', false)),
       namespace,
       runnerGroup,
+      minRunners,
       maxRunners,
       containerMode,
     });

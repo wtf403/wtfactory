@@ -19,7 +19,7 @@ githubConfigSecret: arc-github-secret
 runnerScaleSetName: "__SET_NAME__"
 containerMode:
   type: __CONTAINER_MODE__
-minRunners: 0
+minRunners: __MIN_RUNNERS__
 maxRunners: __MAX_RUNNERS__
 # __RUNNER_GROUP_LINE__
 template:

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 60: recorded T-074, the repo's own AW loop is dead on an invalid model key)
+Last updated: 2026-12-11 (cycle 55: T-075 wired minRunners through the scale set and the CLI)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -149,6 +149,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-071** the ARC scale set is part of the install: `init` used to write `arc-scaleset.yaml` into whatever directory it was run from (polluting the installer's own source tree) while the target repo never got it. `stepWorkflows` now renders it with the same validation as `wtfactory arc`, ships it at the repo root in the setup PR, and lists it in the dry-run plan; `stepRunner` writes only when given an explicit `outDir`. The helm runbook says the file ships with the setup PR. Regression test: no cwd write, explicit `outDir` still writes, dry-run plan includes it. `npm test` 171/171. Ported from PR #63.
 - **T-072** (#120) the session controller's `main()` path is tested end to end: the hermetic fake `gh` now answers the Projects V2 board query, issue comments, `pr list`, `run list` and `workflow run`, and a subprocess test runs `chat-session.mjs` with `GITHUB_REPOSITORY`/`FACTORY_NUMBER`/`PROJECT_URL` but **no** `FACTORY_STATUS` hint, asserting exit 0, no crash on stderr, the `InProgress` decision, no held claim and the trusted steering input in the dispatch plan. A second test copies the controller with the old `const status` reassignment reintroduced (T-022) and asserts it reports `Assignment to constant variable` and loses the decision, so the test is proven red; the mutation is asserted to apply so a refactor fails loudly. `npm test` 173/173.
 - **T-073** (#121) the dispatch claim lifecycle is covered end to end (board-layer F4/D10): with `--dispatch` and a failing `workflow run`, the controller exits 1, posts the claim comment before the attempt, then a `factory-release` comment naming the exact key `o/r#7@no-head:codex:InProgress` and reason, then the remedy; on success it exits 0 with exactly one run, one claim and no release. `npm test` 175/175.
+- **T-075** `minRunners` is no longer hardcoded: `renderScaleSet` takes it (default 0, non-negative integer, never above `maxRunners`), the template uses `__MIN_RUNNERS__`, and `--min-runners` is wired through `wtfactory arc`, `init`, `stepWorkflows` and `stepRunner` with CLI and render tests. `npm test` 177/177.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -1669,3 +1670,28 @@ not-on-default-branch classification, exactly three issue comments (claim, relea
 key and reason, remedy) and that the claim is posted before the dispatch attempt. The success test
 asserts exit 0, one workflow run, one claim and no release.
 Files: test/chat-session-main.test.js, STATUS.md, .factory/state.json
+
+### [T-075] Wire minRunners into the ARC scale set
+Status: DONE
+Source: docs/research/arc-runner.md (A11)
+Evidence:
+  $ npm test
+  ℹ tests 177 · pass 177 · fail 0   (exit 0)
+  ✔ minRunners is configurable, defaults to 0 and cannot exceed maxRunners (regression: A11)
+  ✔ arc wires minRunners into the scale set (regression: A11)
+
+  $ node bin/wtfactory.js arc --org wtf403 --repo wtf403/wtfactory --min-runners 2 --max-runners 4   (scratch dir)
+  minRunners: 2
+  maxRunners: 4
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: minRunners is a real, validated option instead of a hardcoded 0 that a regenerate
+silently resets, and it can never exceed maxRunners.
+Fix: `renderScaleSet({ minRunners = 0 })` validates a non-negative integer and `min <= max`; the
+template uses `__MIN_RUNNERS__`; `--min-runners` is read in `cmdArc` and `cmdInit` (strict `value()`,
+so a valueless flag exits 1 naming it) and flows into `stepWorkflows` and `stepRunner`; the helm
+runbook comment lists it. Tests: default/custom render, negative/fractional/non-numeric/min>max
+rejections, the CLI render and the missing-value error. README and `--help` document the flag.
+Files: lib/arc.js, templates/arc-scaleset.yaml, bin/wtfactory.js, lib/setup.js, test/arc.test.js,
+test/cli.test.js, README.md, STATUS.md, .factory/state.json

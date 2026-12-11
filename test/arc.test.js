@@ -107,6 +107,17 @@ test('renderScaleSet rejects invalid container modes, maxRunners and namespaces'
   assert.throws(() => renderScaleSet({ ...base, runnerGroup: 'g\nx' }), /runnerGroup/);
 });
 
+test('minRunners is configurable, defaults to 0 and cannot exceed maxRunners (regression: A11)', () => {
+  assert.match(renderScaleSet(base), /^minRunners: 0$/m);
+  const yaml = renderScaleSet({ ...base, minRunners: 2, maxRunners: 4 });
+  assert.match(yaml, /^minRunners: 2$/m);
+  assert.match(yaml, /^maxRunners: 4$/m);
+  assert.throws(() => renderScaleSet({ ...base, minRunners: -1 }), /minRunners/);
+  assert.throws(() => renderScaleSet({ ...base, minRunners: '1.5' }), /minRunners/);
+  assert.throws(() => renderScaleSet({ ...base, minRunners: 'two' }), /minRunners/);
+  assert.throws(() => renderScaleSet({ ...base, minRunners: 9, maxRunners: 8 }), /minRunners/);
+});
+
 // The config URL lands inside a double-quoted YAML scalar. An unvalidated
 // quote/newline injected arbitrary keys into the scale set (A12).
 test('renderScaleSet rejects a config URL that would inject YAML (regression: A12)', () => {

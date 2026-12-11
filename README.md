@@ -19,7 +19,7 @@ No local server: GitHub is the backend, and the `gh` CLI does the auth.
 ## Commands
 
 ```sh
-npx wtfactory init OWNER/REPO [--app slug] [--manifest-code code] [--runner label] [--namespace ns] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run] [--yes]
+npx wtfactory init OWNER/REPO [--app slug] [--manifest-code code] [--runner label] [--namespace ns] [--min-runners n] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run] [--yes]
 npx wtfactory board --owner LOGIN
 npx wtfactory arc --org ORG [--repo OWNER/REPO]
 npx wtfactory doctor

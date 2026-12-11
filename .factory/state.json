@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 54,
-  "last_cycle_at": "2026-12-11T21:50:00.000Z",
-  "last_task": "T-074 (recorded, blocked)",
+  "cycle": 55,
+  "last_cycle_at": "2026-12-11T18:50:04.348Z",
+  "last_task": "T-075",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
       "title": "Make the release installer dry run real",
       "priority": "P2",
       "phase": 3,
-      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
+      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
       "status": "done",
       "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
       "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -1164,6 +1164,22 @@
       "blocked_by": "The model provider key used by the AW engine is rejected (401 invalid_api_key). It is a repo secret (OPENAI_API_KEY); only a human can rotate it.",
       "notes": "Confirmed on the latest run 48689648937 (2026-12-11T01:22Z): awf-reflect models fetch 401 for http://api-proxy:10000/v1/models, then every codex sampling retry returns 401 for sk-3e25d...f470 against the gh-aw api-proxy (cf-ray -> api.openai.com). Not a workflow defect: the startup, MCP gateway and safe outputs all initialize. The shipped template uses the pi engine with the same OPENAI_API_KEY secret, so switching engines would not fix it.",
       "updated_at": "2026-12-11T21:50:00.000Z"
+    },
+    {
+      "id": "T-075",
+      "title": "Wire minRunners into the ARC scale set",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A11)",
+      "status": "done",
+      "why": "minRunners was hardcoded to 0 in the scale-set template with no CLI option: a user who wants warm runners for scheduled/low-latency runs could only hand-edit the generated file, which the next regenerate would overwrite.",
+      "acceptance": "renderScaleSet accepts minRunners (default 0, validated non-negative integer and <= maxRunners), the CLI exposes --min-runners on arc and init, and tests cover the render, the validation and the CLI wiring.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "renderScaleSet: minRunners param with validation; template token __MIN_RUNNERS__; --min-runners wired through cmdArc, cmdInit, stepWorkflows and stepRunner; arc.test.js + cli.test.js cover default/custom/invalid and the CLI; README/help updated. npm test 177/177, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:50:04.349Z"
     }
   ],
   "last_checks": {

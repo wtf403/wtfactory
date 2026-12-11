@@ -35,6 +35,19 @@ test('a flag that needs a value never becomes the string "true" (regression: fla
   const noNumber = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--max-runners'], { cwd: dir });
   assert.equal(noNumber.status, 1);
   assert.match(`${noNumber.stdout}${noNumber.stderr}`, /--max-runners needs a value/);
+
+  const noMin = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--min-runners'], { cwd: dir });
+  assert.equal(noMin.status, 1);
+  assert.match(`${noMin.stdout}${noMin.stderr}`, /--min-runners needs a value/);
+});
+
+test('arc wires minRunners into the scale set (regression: A11)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-min-'));
+  const r = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--min-runners', '2', '--max-runners', '4'], { cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  const yaml = readFileSync(join(dir, 'arc-scaleset.yaml'), 'utf8');
+  assert.match(yaml, /^minRunners: 2$/m);
+  assert.match(yaml, /^maxRunners: 4$/m);
 });
 
 test('--name=value is accepted (regression: flag parser)', () => {
