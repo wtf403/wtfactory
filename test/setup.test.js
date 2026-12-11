@@ -162,7 +162,7 @@ test('renderFactory fills every template token', () => {
 });
 
 test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress, concurrency guard', () => {
-  const out = renderFactory({ projectUrl: 'u', runnerLabel: 'r', piModel: 'm', gatewayHost: 'gw.example.com' });
+  const out = renderFactory({ projectUrl: 'https://github.com/users/o/projects/1', runnerLabel: 'r', piModel: 'm', gatewayHost: 'gw.example.com' });
   assert.doesNotMatch(out, /ignore-if-missing: true/);
   assert.equal((out.match(/ignore-if-missing: false/g) || []).length, 2, 'both App blocks fail closed');
   assert.match(out, /^concurrency:$/m);
@@ -177,5 +177,38 @@ test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress
 });
 
 test('stepBoard dry-run returns a placeholder instead of touching GitHub', async () => {
-  assert.deepEqual(await stepBoard({ owner: 'acme', title: 'Board', dry: true }), { url: '<board-url>' });
+  const r = await stepBoard({ owner: 'acme', title: 'Board', dry: true });
+  assert.match(r.url, /^https:\/\/github\.com\/users\/OWNER\/projects\/1$/);
+});
+
+const VALID_TEMPLATE_VALUES = {
+  projectUrl: 'https://github.com/users/o/projects/1',
+  runnerLabel: 'arc-factory',
+  piModel: 'gpt-4o-mini',
+  gatewayHost: 'gw.example.com',
+};
+
+test('renderFactory rejects YAML injection through every substituted value', () => {
+  const payloads = {
+    projectUrl: 'https://github.com/users/o/projects/1\nruns-on: self-hosted',
+    runnerLabel: 'x\nruns-on: self-hosted',
+    piModel: 'm\npermissions: write-all',
+    gatewayHost: 'gw.example.com\n  - evil.example.com',
+  };
+  for (const [field, payload] of Object.entries(payloads)) {
+    assert.throws(() => renderFactory({ ...VALID_TEMPLATE_VALUES, [field]: payload }),
+      /single line/, `${field} must reject a newline payload`);
+  }
+});
+
+test('renderFactory rejects values that are not the expected shape', () => {
+  const bad = {
+    projectUrl: 'javascript:alert(1)',
+    runnerLabel: 'a b',
+    piModel: 'a"b',
+    gatewayHost: 'http://gw.example.com',
+  };
+  for (const [field, value] of Object.entries(bad)) {
+    assert.throws(() => renderFactory({ ...VALID_TEMPLATE_VALUES, [field]: value }), undefined, field);
+  }
 });

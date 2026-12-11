@@ -22,7 +22,7 @@ test('runnerScaleSetName matches the workflow runs-on label (regression: A3)', (
   const label = 'my-runner';
   const yaml = renderScaleSet({ ...base, setName: label });
   assert.match(yaml, new RegExp(`^runnerScaleSetName: "${label}"$`, 'm'));
-  const workflow = renderFactory({ projectUrl: 'u', runnerLabel: label, piModel: 'm', gatewayHost: 'h' });
+  const workflow = renderFactory({ projectUrl: 'https://github.com/users/o/projects/1', runnerLabel: label, piModel: 'm', gatewayHost: 'h.example.com' });
   assert.match(workflow, new RegExp(`^runs-on: ${label}$`, 'm'));
 });
 
