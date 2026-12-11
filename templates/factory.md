@@ -65,12 +65,59 @@ runs-on: __RUNNER_LABEL__
 runner:
   topology: arc-dind
 timeout-minutes: 60
+# ARC/DinD runs the Docker daemon in a sidecar whose filesystem is separate
+# from the runner's. gh-aw bridges the split with
+# `--docker-host-path-prefix /tmp/gh-aw`, so the daemon sees runner path X at
+# /tmp/gh-aw/X. start_cli_proxy.sh mounts `-v "$TLS_DIR:$TLS_DIR"` (and the MCP
+# log dir) using the *runner* path as the bind source; under DinD the daemon
+# resolves that to the runner root (e.g. /difc-proxy-tls), where the non-root
+# runner user cannot write the CA certificate: "failed to write CA cert:
+# permission denied". Mount the daemon-visible source instead. The container
+# target is unchanged, so the proxy, its health check, and AWF's
+# --difc-proxy-ca-cert keep reading the same runner-side file.
+pre-agent-steps:
+  - name: Fix CLI proxy TLS mount for ARC/DinD
+    run: |
+      set -euo pipefail
+      if [[ "${DOCKER_HOST:-}" =~ ^tcp://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]]; then
+        script="${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
+        test -f "$script"
+        sed -e 's|-v "\$TLS_DIR:\$TLS_DIR"|-v "/tmp/gh-aw$TLS_DIR:$TLS_DIR"|' \
+            -e 's|-v "\$MCP_LOG_DIR:\$MCP_LOG_DIR"|-v "/tmp/gh-aw$MCP_LOG_DIR:$MCP_LOG_DIR"|' \
+            "$script" > "$script.tmp"
+        mv "$script.tmp" "$script"
+        grep -qF -- '-v "/tmp/gh-aw$TLS_DIR:$TLS_DIR"' "$script"
+        grep -qF -- '-v "/tmp/gh-aw$MCP_LOG_DIR:$MCP_LOG_DIR"' "$script"
+      fi
 concurrency:
   # One group per work item, shared by dispatches and label events; never cancel
   # an in-flight session (regression: F9).
   group: factory-${{ github.event.inputs.issue_number || github.event.issue.number || 'factory' }}
   cancel-in-progress: false
   job-discriminator: ${{ github.event.inputs.issue_number || github.event.issue.number || 'factory' }}
+steps:
+  # gh-aw v0.88.7 stages the Copilot CLI on ARC/DinD even when the engine is
+  # pi, and the stock actions-runner image has no `copilot` binary: the staging
+  # step then runs `cp "" ...` and kills the agent job before Pi CLI starts.
+  # Seed PATH with a stub so staging succeeds; anything that really invokes
+  # Copilot gets a clear error instead of an empty-variable copy failure.
+  - name: Seed Copilot CLI stub for ARC/DinD staging
+    run: |
+      set -euo pipefail
+      if command -v copilot >/dev/null 2>&1; then
+        echo "copilot CLI already available: $(command -v copilot)"
+        exit 0
+      fi
+      echo "::warning::copilot CLI is missing on this runner; seeding a stub for gh-aw's ARC/DinD staging step"
+      stub_dir="${RUNNER_TEMP}/gh-aw/copilot-stub"
+      mkdir -p "$stub_dir"
+      cat > "$stub_dir/copilot" <<'EOF'
+      #!/usr/bin/env bash
+      echo "copilot CLI is not installed on this runner; gh-aw only staged a stub." >&2
+      exit 127
+      EOF
+      chmod +x "$stub_dir/copilot"
+      echo "$stub_dir" >> "$GITHUB_PATH"
 safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
