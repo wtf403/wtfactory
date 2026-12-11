@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 55,
-  "last_cycle_at": "2026-12-11T18:50:04.348Z",
-  "last_task": "T-075",
+  "cycle": 56,
+  "last_cycle_at": "2026-12-11T19:10:00.000Z",
+  "last_task": "T-076",
   "backlog": [
     {
       "id": "T-001",
@@ -1180,6 +1180,22 @@
       ],
       "notes": "renderScaleSet: minRunners param with validation; template token __MIN_RUNNERS__; --min-runners wired through cmdArc, cmdInit, stepWorkflows and stepRunner; arc.test.js + cli.test.js cover default/custom/invalid and the CLI; README/help updated. npm test 177/177, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T18:50:04.349Z"
+    },
+    {
+      "id": "T-076",
+      "title": "Make the controller direct-invocation check portable and summarize skips",
+      "priority": "P3",
+      "phase": 5,
+      "source": "docs/research/installer-flow.md (P2 dead code/API), docs/research/board-layer.md (F16)",
+      "status": "done",
+      "why": "invokedDirectly matched import.meta.url against the basename of argv[1] split on \"/\", which never matches a Windows backslash path and can fire for an unrelated file with the same name; and a skip decision returned before writeSummary, so the run page said nothing about why nothing happened.",
+      "acceptance": "isDirectInvocation compares the real paths of argv[1] and import.meta.url on every platform; a skip decision still writes the job summary.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "New exported isDirectInvocation (realpath+resolve, fileURLToPath) replaces the suffix match; writeSummary moved before the skip return. Tests: pure helper (POSIX, same basename, missing argv, Windows path) and a subprocess skip asserting GITHUB_STEP_SUMMARY content. npm test 179/179, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:10:00.000Z"
     }
   ],
   "last_checks": {

@@ -115,6 +115,24 @@ test('red proof: the const-status regression makes the same run crash', () => {
   }
 });
 
+test('a skip decision still writes the job summary (why nothing ran)', () => {
+  const fake = installFakeGh({ boardJson: BOARD, issueComments: COMMENTS, runList: [], prList: [] });
+  const dir = mkdtempSync(join(tmpdir(), 'session-summary-'));
+  const summary = join(dir, 'summary.md');
+  try {
+    // TODO is refused by decideClaim, so this run skips without dispatching.
+    const r = runController(CONTROLLER, controllerEnv({ FACTORY_STATUS: 'TODO', GITHUB_STEP_SUMMARY: summary }));
+    assert.equal(r.status, 0, `exit 0 expected\nstderr:\n${r.stderr}`);
+    assert.equal(decisionOf(r.stdout).decision.act, false);
+    const text = readFileSync(summary, 'utf8');
+    assert.match(text, /Decision: skip/);
+    assert.match(text, /Board phase: `TODO`/);
+    assert.match(text, /Chat thread: `factory-o-r-7-codex`/);
+  } finally {
+    fake.restore();
+  }
+});
+
 test('--dispatch claims only when it dispatches, and a failed dispatch releases the claim (regression: F4)', () => {
   const fake = installFakeGh({
     boardJson: BOARD,

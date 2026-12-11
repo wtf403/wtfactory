@@ -40,10 +40,22 @@ import {
   admitArgs,
   statusArgs,
   admitBoardItems,
+  isDirectInvocation,
 } from '../.github/factory/chat-session.mjs';
 
 const KEY = claimKey({ repo: 'o/r', number: 7, headSha: 'abc', harness: 'codex', phase: 'InProgress' });
 const at = (iso) => ({ body: '', created_at: iso });
+
+test('isDirectInvocation compares resolved paths, not basenames', () => {
+  const posix = 'file:///repo/.github/factory/chat-session.mjs';
+  assert.equal(isDirectInvocation('/repo/.github/factory/chat-session.mjs', posix), true);
+  assert.equal(isDirectInvocation('/repo/other/chat-session.mjs', posix), false, 'same basename, different file');
+  assert.equal(isDirectInvocation(undefined, posix), false);
+  // Windows: argv[1] is a native backslash path while import.meta.url keeps forward slashes.
+  const win = 'file:///C:/repo/.github/factory/chat-session.mjs';
+  assert.equal(isDirectInvocation('C:\\repo\\.github\\factory\\chat-session.mjs', win), process.platform === 'win32');
+  assert.equal(isDirectInvocation('C:\\repo\\other\\chat-session.mjs', win), false);
+});
 
 test('parseProjectUrl reads org and user project URLs', () => {
   assert.deepEqual(parseProjectUrl('https://github.com/orgs/wtf403/projects/30'), {

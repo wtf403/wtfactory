@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 55: T-075 wired minRunners through the scale set and the CLI)
+Last updated: 2026-12-11 (cycle 56: T-076 fixes the controller's direct-invocation check and writes a summary on skip decisions)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -150,6 +150,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-072** (#120) the session controller's `main()` path is tested end to end: the hermetic fake `gh` now answers the Projects V2 board query, issue comments, `pr list`, `run list` and `workflow run`, and a subprocess test runs `chat-session.mjs` with `GITHUB_REPOSITORY`/`FACTORY_NUMBER`/`PROJECT_URL` but **no** `FACTORY_STATUS` hint, asserting exit 0, no crash on stderr, the `InProgress` decision, no held claim and the trusted steering input in the dispatch plan. A second test copies the controller with the old `const status` reassignment reintroduced (T-022) and asserts it reports `Assignment to constant variable` and loses the decision, so the test is proven red; the mutation is asserted to apply so a refactor fails loudly. `npm test` 173/173.
 - **T-073** (#121) the dispatch claim lifecycle is covered end to end (board-layer F4/D10): with `--dispatch` and a failing `workflow run`, the controller exits 1, posts the claim comment before the attempt, then a `factory-release` comment naming the exact key `o/r#7@no-head:codex:InProgress` and reason, then the remedy; on success it exits 0 with exactly one run, one claim and no release. `npm test` 175/175.
 - **T-075** `minRunners` is no longer hardcoded: `renderScaleSet` takes it (default 0, non-negative integer, never above `maxRunners`), the template uses `__MIN_RUNNERS__`, and `--min-runners` is wired through `wtfactory arc`, `init`, `stepWorkflows` and `stepRunner` with CLI and render tests. `npm test` 177/177.
+- **T-076** controller observability and portability (F16 remainder): the direct-invocation check compares the resolved, symlink-free paths of `argv[1]` and `import.meta.url` instead of matching a POSIX basename suffix (a Windows `argv[1]` never matched, and any other file named `chat-session.mjs` could trigger `main()`), and the job summary is written before the skip return so a run that decides not to act still says why (claim held, live run, TODO...). `npm test` 179/179.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -255,14 +256,16 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 55 shipped T-075 (minRunners is now a validated option instead of a hardcoded 0).
+Cycle 56 shipped T-076 (the controller's direct-invocation check and a summary on skip).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
 choices (e.g. pinning the runner image by digest needs registry access; node selection for the
 runner pod is a scheduling preference), so the next cycle should either take one of those or
 re-audit a report against `main` first.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
-standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
+standalone), the `thread` name is still not passed to the dispatched run (F16: the AW prose
+promises "resume the same thread" but `dispatchArgs` sends only `issue_number` and `steer`),
+the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
 job and a live AW run to verify.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
@@ -1699,3 +1702,30 @@ runbook comment lists it. Tests: default/custom render, negative/fractional/non-
 rejections, the CLI render and the missing-value error. README and `--help` document the flag.
 Files: lib/arc.js, templates/arc-scaleset.yaml, bin/wtfactory.js, lib/setup.js, test/arc.test.js,
 test/cli.test.js, README.md, STATUS.md, .factory/state.json
+
+### [T-076] Make the controller's direct-invocation check portable and summarize skips
+Status: DONE
+Source: docs/research/installer-flow.md (P2 dead code/API), docs/research/board-layer.md (F16)
+Evidence:
+  $ npm test
+  ℹ tests 179 · pass 179 · fail 0   (exit 0)
+  ✔ isDirectInvocation compares resolved paths, not basenames
+  ✔ a skip decision still writes the job summary (why nothing ran)
+
+  $ node --test test/chat-session-main.test.js
+  ✔ main() reads the board, decides from it and plans the dispatch (no phase hint)
+  ✔ red proof: the const-status regression makes the same run crash
+  ✔ a skip decision still writes the job summary (why nothing ran)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: The controller runs `main()` exactly when it is the program that was started (on every
+platform), and every decision, including a skip, leaves a job summary explaining it.
+Fix: `isDirectInvocation(argv1, moduleUrl)` compares `realpath(resolve(...))` of `argv[1]` with
+`fileURLToPath(import.meta.url)`; the old suffix match never worked for a Windows backslash path
+and could fire for an unrelated file with the same basename. The summary is now written before
+`if (!decision.act) return;`, so "claim already held"/"live run"/"TODO" runs are explained on the
+run page instead of being silent. Tests: the pure helper (POSIX, same-basename, missing argv,
+Windows path) and a subprocess skip with `GITHUB_STEP_SUMMARY` asserting the summary content.
+Files: .github/factory/chat-session.mjs, test/chat-session.test.js, test/chat-session-main.test.js,
+STATUS.md, .factory/state.json

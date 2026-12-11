@@ -16,7 +16,9 @@
  * This controller only decides *whether* and *for which thread* a session runs.
  */
 import { spawnSync } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const STEER_PREFIX = 'factory-steer:';
 export const CLAIM_PREFIX = '<!-- factory-session:';
@@ -53,6 +55,29 @@ export function threadName(repo, number, harness) {
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
   return `factory-${slug}-${number}-${harness}`;
+}
+
+/**
+ * Was this module started as a program, or imported by another one?
+ *
+ * Compare the resolved filesystem paths, not string suffixes: `argv[1]` is a
+ * native path (backslashes on Windows, which an `import.meta.url` suffix match
+ * never contains) and two different files can share a basename.
+ */
+export function isDirectInvocation(argv1, moduleUrl) {
+  if (!argv1) return false;
+  let modulePath;
+  try {
+    modulePath = fileURLToPath(moduleUrl);
+  } catch {
+    return false;
+  }
+  // Resolve symlinks too: Node loads a module by its real path, so on macOS
+  // `/var/...` (argv) and `/private/var/...` (import.meta.url) are one file.
+  const canonical = (p) => {
+    try { return realpathSync(p); } catch { return resolve(p); }
+  };
+  return canonical(modulePath) === canonical(argv1);
 }
 
 /**
@@ -695,13 +720,15 @@ function main() {
 
   const decision = decideClaim({ status, currentKey, heldKey: claim.held ? currentKey : null, liveRun, heldAgeMs: claim.ageMs });
   console.log(JSON.stringify({ thread, decision, claim: { held: claim.held, reason: claim.reason }, steerCount: steer.length }, null, 2));
-  if (!decision.act) return;
-
-  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer });
+  // Summary first: a skip is a decision too, and a run page with no summary
+  // cannot answer "why did nothing happen?" (claim held, live run, TODO...).
   writeSummary(summaryMarkdown({
     repo, number, harness, thread, status, decision, steer,
     runUrl: `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions`,
   }));
+  if (!decision.act) return;
+
+  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer });
   // Only a run that is actually dispatching may hold a claim, and a failed
   // dispatch releases it so a retry is not blocked for the TTL.
   if (has('--dispatch')) {
@@ -728,7 +755,7 @@ function main() {
   }
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+const invokedDirectly = isDirectInvocation(process.argv[1], import.meta.url);
 if (invokedDirectly) {
   try { main(); } catch (e) { console.error(e.message); process.exit(1); }
 }
