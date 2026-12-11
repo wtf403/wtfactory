@@ -104,7 +104,9 @@ test('a second init updates the setup PR instead of failing or duplicating it (r
   const prState = join(dir, 'gh.pr');
   const cwd = join(dir, 'cwd');
   mkdirSync(cwd);
-  const run = () => spawnSync(process.execPath, [CLI, 'init', 'acme/demo', '--yes', '--no-app',
+  // Fixed, distinct commit dates so the two runs' commits differ by
+  // construction instead of by wall-clock luck.
+  const run = (date) => spawnSync(process.execPath, [CLI, 'init', 'acme/demo', '--yes', '--no-app',
     '--board-url', BOARD, '--pi-base', GW], {
     cwd,
     encoding: 'utf8',
@@ -118,15 +120,17 @@ test('a second init updates the setup PR instead of failing or duplicating it (r
       PI_API_KEY: '«redacted:sk-…»',
       HOME: dir,
       GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_DATE: date,
     },
   });
 
-  const first = run();
+  const first = run('2026-01-01T00:00:00Z');
   assert.equal(first.status, 0, `first init failed:\n${first.stdout}\n${first.stderr}`);
   assert.match(first.stdout, /Setup PR: https:\/\/github\.com\/acme\/demo\/pull\/1/);
   const branchAfterFirst = git(['ls-remote', remote, 'refs/heads/factory/setup'], dir).trim();
 
-  const second = run();
+  const second = run('2026-01-02T00:00:00Z');
   assert.equal(second.status, 0, `second init failed:\n${second.stdout}\n${second.stderr}`);
   // The existing PR is reused, not re-created.
   assert.match(second.stdout, /Setup PR updated: https:\/\/github\.com\/acme\/demo\/pull\/1/);
