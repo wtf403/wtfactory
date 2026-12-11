@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 44: T-057 shipped)
+Last updated: 2026-12-11 (cycle 45: T-058 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -78,6 +78,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-057** one state machine (D11): Step 0's claim check now describes what `chat-session.mjs`
   implements (claim keyed by head+harness+phase, 2 h TTL, release on failed dispatch, live-run guard)
   instead of the old "fresh InProgress claim comment" rule, in both the template and the repo workflow.
+- **T-058** CI Status write-back actually lands: `board-sync.mjs` wrote `CI Status` as a **text**
+  mutation with `passing`/`failing`, while the field is a single select with
+  `pending/passed/failed/timed_out` options, so Projects V2 rejected every write. It now writes the
+  option id (like `Status`) with the board's own vocabulary, `CI_STATUSES` is exported from
+  `lib/board.js` and the sync test asserts every mapped value is one of its options.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -185,11 +190,14 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 42 shipped T-055 (template drift, F10). The backlog is drained again:
-`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
-Remaining locally verifiable candidates from the reports (all P2/P3, no acceptance blocker):
-**P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships standalone), and the live
-board writes of T-045/T-047/T-048 (only verifiable on a live Projects V2 board).
+Cycle 45 shipped T-058 (CI Status write-back), mined from the backlog audit rather than a numbered
+finding: `board-sync.mjs` used a text mutation and a foreign vocabulary for a single-select field.
+`node scripts/factory-manager.mjs` still reports "none ready" until a new task is added.
+Next locally verifiable candidate: the `docs/ANALYSIS.md` roadmap Phase 2 item 1 (merge-risk rubric,
+two-question interrogation and unverified-assumptions table in the `InProgress` prompt body, plus a
+`Merge Risk` single-select field on the board). Remaining P2/P3: **P2-7** the controller duplicates
+`gh.js` helpers (deliberate: it ships standalone), and the live board writes of T-045/T-047/T-048
+(only verifiable on a live Projects V2 board).
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1329,3 +1337,30 @@ same head/harness/phase; a claim expires after 2 hours or is released when dispa
 drift test enforces it); the lock was recompiled.
 Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
 STATUS.md, .factory/state.json
+
+### [T-058] Write CI Status back as the board's single-select option
+Status: DONE
+Source: backlog audit (docs/ANALYSIS.md roadmap Phase 1 telemetry; board-layer F12 follow-up)
+Evidence:
+  $ npm test
+  ✔ ciStatus only maps a real check outcome to a board option
+  ✔ planSync writes CI Status for pull-request check runs only
+  ✔ syncBoard writes the forward Status and the CI Status as single selects
+  ℹ tests 146 · pass 146 · fail 0   (exit 0)
+
+  $ node --check .github/factory/board-sync.mjs && node --check lib/board.js
+  (no output, exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+Acceptance: The CI Status write uses the field's real type and an option that exists on the board.
+Why it was broken: `board-sync.mjs` planned `CI Status=passing|failing` and wrote it through
+`textArgs` (`value: {text: $v}`), but `lib/board.js` creates `CI Status` as a SINGLE_SELECT with
+options `pending/passed/failed/timed_out`. Projects V2 rejects a text value on a single select and
+rejects an unknown option, so every CI Status write failed (the old test passed only because the
+mutation runner was a stub that never validated the field type).
+Fix: `ciStatus()` returns the board's own vocabulary (`passed`/`failed`); `syncBoard` writes both
+`Status` and `CI Status` through `singleSelectArgs` with the option id; `CI_STATUSES` is exported
+from `lib/board.js` and the tests assert every mapped conclusion is one of its options.
+Files: .github/factory/board-sync.mjs, lib/board.js, .github/factory/README.md,
+test/board-sync.test.js, test/board.test.js, STATUS.md, .factory/state.json

@@ -16,6 +16,7 @@ import {
   textArgs,
   syncBoard,
 } from '../.github/factory/board-sync.mjs';
+import { CI_STATUSES as CI_STATUS_OPTIONS } from '../lib/board.js';
 
 test('normalizeStatus matches board columns case- and space-insensitively', () => {
   assert.equal(normalizeStatus('in progress'), 'InProgress');
@@ -35,12 +36,17 @@ test('targetStatus maps delivery events forward', () => {
   assert.equal(targetStatus({ event: 'workflow_run', action: 'completed' }), null);
 });
 
-test('ciStatus only maps a real check outcome', () => {
-  assert.equal(ciStatus('success'), 'passing');
-  assert.equal(ciStatus('failure'), 'failing');
-  assert.equal(ciStatus('timed_out'), 'failing');
+test('ciStatus only maps a real check outcome to a board option', () => {
+  assert.equal(ciStatus('success'), 'passed');
+  assert.equal(ciStatus('failure'), 'failed');
+  assert.equal(ciStatus('timed_out'), 'failed');
   assert.equal(ciStatus('cancelled'), null);
   assert.equal(ciStatus('skipped'), null);
+  // The values must be options of the CI Status field (lib/board.js), or the
+  // single-select write is rejected by Projects V2.
+  for (const c of ['success', 'failure', 'timed_out', 'startup_failure']) {
+    assert.ok(CI_STATUS_OPTIONS.includes(ciStatus(c)), `${ciStatus(c)} is not a CI Status option`);
+  }
 });
 
 test('planSync only moves forward (regression: F6)', () => {
@@ -65,10 +71,10 @@ test('planSync never overwrites a human decision', () => {
 
 test('planSync writes CI Status for pull-request check runs only', () => {
   const item = { id: 'i', number: 1, status: 'Test', ciStatus: null };
-  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [{ field: 'CI Status', value: 'failing' }]);
-  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'success' }).updates, [{ field: 'CI Status', value: 'passing' }]);
+  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [{ field: 'CI Status', value: 'failed' }]);
+  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'success' }).updates, [{ field: 'CI Status', value: 'passed' }]);
   assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'push', conclusion: 'failure' }).updates, [], 'a push run is not a PR check');
-  assert.deepEqual(planSync({ item: { ...item, ciStatus: 'failing' }, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [], 'no rewrite of the same value');
+  assert.deepEqual(planSync({ item: { ...item, ciStatus: 'failed' }, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [], 'no rewrite of the same value');
 });
 
 test('prItemNumber prefers the PR telemetry the controller wrote', () => {
@@ -139,22 +145,22 @@ test('parseBoard reads field option ids and item telemetry', () => {
   assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing' });
 });
 
-test('field mutations use the option id for a single select and text for CI Status', () => {
+test('field mutations use the option id for a single select and text for a text field', () => {
   const select = singleSelectArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', optionId: 'O' });
   assert.match(select.join(' '), /singleSelectOptionId/);
   assert.ok(select.includes('v=O'));
-  const text = textArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', value: 'failing' });
+  const text = textArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', value: 'https://github.com/o/r/pull/4' });
   assert.match(text.join(' '), /value:\{text:\$v\}/);
-  assert.ok(text.includes('v=failing'));
+  assert.ok(text.includes('v=https://github.com/o/r/pull/4'));
 });
 
-test('syncBoard writes the forward Status and the CI Status', () => {
+test('syncBoard writes the forward Status and the CI Status as single selects', () => {
   const payload = {
     data: { user: { projectV2: {
       id: 'P1',
       fields: { nodes: [
         { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }] },
-        { id: 'F2', name: 'CI Status' },
+        { id: 'F2', name: 'CI Status', options: [{ id: 'O3', name: 'passed' }, { id: 'O4', name: 'failed' }] },
         { id: 'F3', name: 'PR' },
       ] },
       items: { nodes: [{ id: 'I1', content: { number: 5, labels: { nodes: [] } }, fieldValues: { nodes: [
@@ -176,8 +182,11 @@ test('syncBoard writes the forward Status and the CI Status', () => {
   assert.match(calls.at(-1), /v=O2/);
 
   const ci = syncBoard({ projectUrl: 'https://github.com/users/o/projects/2', info: { event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure', prNumber: 41 }, run, log: () => {} });
-  assert.deepEqual(ci.written, ['CI Status=failing']);
-  assert.match(calls.at(-1), /v=failing/);
+  assert.deepEqual(ci.written, ['CI Status=failed']);
+  // A single-select field rejects a text mutation: the write must carry the option id.
+  assert.match(calls.at(-1), /singleSelectOptionId/);
+  assert.match(calls.at(-1), /v=O4/);
+  assert.doesNotMatch(calls.at(-1), /value:\{text:/);
 });
 
 test('syncBoard surfaces a GraphQL error instead of writing nothing silently', () => {
