@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
 import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner, gatewayPolicy } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
-import { ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
+import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
 
 // Single source of truth: the version shipped in package.json.
 const VERSION = createRequire(import.meta.url)('../package.json').version;
@@ -16,7 +16,8 @@ function help() {
 Usage:
   npx wtfactory init OWNER/REPO [options]   full setup: App → board → AW → vars/secrets → runner
   npx wtfactory board --owner LOGIN          create Projects board only
-  npx wtfactory arc --org ORG [--runner label]  print ARC install + write arc-scaleset.yaml
+  npx wtfactory arc --org LOGIN [--repo OWNER/REPO] [--runner label]
+                                            print ARC install + write arc-scaleset.yaml
   npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth)
 
 init options:
@@ -79,12 +80,21 @@ async function cmdBoard() {
 
 async function cmdArc() {
   const org = flag('org');
-  if (!org) { console.error('Usage: npx wtfactory arc --org ORG'); process.exit(1); }
+  if (!org) { console.error('Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO]'); process.exit(1); }
   const label = flag('runner', 'arc-factory');
+  const repo = flag('repo', null);
   s.intro('wtfactory arc');
-  const { writeScaleSet, helmInstructions } = await import('../lib/arc.js');
-  const p = writeScaleSet(process.cwd(), { githubConfigUrl: `https://github.com/${org}`, setName: label });
-  s.log.success(`Wrote ${p}`);
+  const { writeScaleSet, helmInstructions, githubConfigUrlFor } = await import('../lib/arc.js');
+  let url;
+  try {
+    url = githubConfigUrlFor({
+      owner: org,
+      repo,
+      run: (owner) => gh(['api', `users/${owner}`, '--jq', '.type'], {}).stdout,
+    });
+  } catch (e) { s.log.error(e.message); process.exit(1); }
+  const p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label });
+  s.log.success(`Wrote ${p} (githubConfigUrl: ${url})`);
   console.log('\n' + helmInstructions(label));
   s.outro('Done');
 }
@@ -137,7 +147,7 @@ async function cmdInit() {
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId });
+  const label = await stepRunner({ org: owner, repo, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }

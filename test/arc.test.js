@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderScaleSet, writeScaleSet, helmInstructions } from '../lib/arc.js';
+import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor } from '../lib/arc.js';
 import { renderFactory } from '../lib/setup.js';
 
 const base = { githubConfigUrl: 'https://github.com/o' };
@@ -63,4 +63,19 @@ test('writeScaleSet creates the output directory and writes the rendered file', 
 
   assert.equal(path, join(outDir, 'arc-scaleset.yaml'));
   assert.equal(readFileSync(path, 'utf8'), renderScaleSet(opts));
+});
+
+test('helmInstructions never overrides the generated file with placeholders (regression: I-9)', () => {
+  const out = helmInstructions('my-runner');
+  assert.doesNotMatch(out, /<OWNER>/);
+  assert.doesNotMatch(out, /--set githubConfigUrl/);
+  assert.doesNotMatch(out, /--set containerMode/);
+  assert.match(out, /-f arc-scaleset\.yaml/);
+});
+
+test('githubConfigUrlFor uses the repo URL and refuses a bare user URL (regression: I-8)', () => {
+  assert.equal(githubConfigUrlFor({ owner: 'wtf403', repo: 'wtf403/wtfactory' }), 'https://github.com/wtf403/wtfactory');
+  assert.equal(githubConfigUrlFor({ owner: 'acme', run: () => 'Organization' }), 'https://github.com/acme');
+  assert.throws(() => githubConfigUrlFor({ owner: 'wtf403', run: () => 'User' }), /--repo wtf403\/REPO/);
+  assert.throws(() => githubConfigUrlFor({ owner: 'x', run: () => '' }), /--repo x\/REPO/);
 });
