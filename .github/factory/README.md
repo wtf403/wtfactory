@@ -1,19 +1,19 @@
 # factory (installed)
 
-Installed by wtfactory. Six files matter here:
+Installed by wtfactory. Seven files matter here:
 
-    .github/workflows/factory.md           the agentic workflow (source of truth)
-    .github/workflows/factory.lock.yml     compiled; do not edit by hand
-    .github/factory/chat-session.mjs       session controller run on the runner
-    .github/workflows/factory-session.yml  dispatches one chat session per work item
-    .github/factory/board-sync.mjs         delivery events -> board Status
-    .github/workflows/factory-board-sync.yml runs the board sync on PR/issue/check events
+    .github/workflows/factory.md                  the agentic workflow (source of truth)
+    .github/workflows/factory.lock.yml            compiled; do not edit by hand
+    .github/factory/chat-session.mjs              session controller run on the runner
+    .github/workflows/factory-session.yml         dispatches one chat session per work item
+    .github/factory/board-sync.mjs                delivery events -> board Status
+    .github/workflows/factory-board-sync.yml      runs the board sync on PR/issue/check events
+    .github/factory/README.md                     this file
 
 ## Credentials
 
 The workflow has two independent authentication directions. The GitHub App
-and model provider fail in different places; the Copilot harness needs no
-model secret.
+and model provider fail in different places.
 
 1. GitHub App (runner -> GitHub). Create it from
    `.github/agent-factory/create-app.html` in the wtfactory repo, install it here,
@@ -22,9 +22,11 @@ model secret.
        gh variable set APP_ID --repo OWNER/REPO --body <client-id>
        gh secret set APP_PRIVATE_KEY --repo OWNER/REPO
 
-2. Model credential (agent -> provider). Set the one matching this install (OpenAI Codex):
+2. Model credential (agent -> provider). The shipped workflow runs the Pi engine
+   against your gateway:
 
-    gh secret set OPENAI_API_KEY --repo OWNER/REPO
+       gh variable set PI_PROVIDER_BASE_URL --repo OWNER/REPO --body https://<gateway>
+       gh secret   set OPENAI_API_KEY        --repo OWNER/REPO
 
 Without the model credential the workflow stops at the activation check with "secret is not set" and the agent job never starts.
 

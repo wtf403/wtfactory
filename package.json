@@ -23,6 +23,7 @@
     "templates/**/*",
     ".github/factory/chat-session.mjs",
     ".github/factory/board-sync.mjs",
+    ".github/factory/README.md",
     ".github/workflows/factory-session.yml",
     ".github/workflows/factory-board-sync.yml",
     "README.md"

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 37: T-050 shipped)
+Last updated: 2026-12-11 (cycle 38: T-051 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -56,6 +56,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-050** the release workflow's installer dry run is real: it targets the existing
   `wtf403/wtfactory` repo with a token (not `octo/nope`, which exits at `repoExists`) and no
   `|| true`, and asserts the plan reached "Dry run complete". A regression test pins the step.
+- **T-051** `.github/factory/README.md` now ships with the controller it documents (D5): it is in
+  `FACTORY_INSTALL_FILES` and `package.json files`, and it describes the shipped Pi engine
+  (`PI_PROVIDER_BASE_URL` + `OPENAI_API_KEY`) instead of the contradictory Copilot/Codex story.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -163,10 +166,10 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycles 35–37 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
-validation, D16) and T-050 (the release installer dry run is no longer a swallowed no-op). The
-backlog is drained again: `node scripts/factory-manager.mjs` reports
-"none ready" until a new task is added.
+Cycles 35–38 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
+validation, D16), T-050 (the release installer dry run is no longer a swallowed no-op) and T-051
+(the installed factory README ships with the controller). The backlog is drained again:
+`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1157,3 +1160,28 @@ after argument parsing, and `|| true` swallowed even that. It now runs
 "Dry run complete" so an early exit cannot pass. A regression test reads release.yml, isolates the
 step and fails on `|| true`, a nonexistent target, a missing token or a missing completion check.
 Files: .github/workflows/release.yml, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-051] Ship the factory README with the controller it documents
+Status: DONE
+Source: docs/research/factory-docs.md (D5, D3)
+Evidence:
+  $ npm test
+  ✔ the session controller is installed into target repos (regression: P0.1)
+  ℹ tests 135 · pass 135 · fail 0   (exit 0)
+
+  $ npm pack --dry-run
+  npm notice 3.4kB .github/factory/README.md
+  npm notice total files: 19
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  │  (dry) install .github/factory/README.md
+  └  Dry run complete — nothing changed   (exit 0)
+Acceptance: A target repo receives the factory README, and it describes the engine the installer actually ships.
+Fix: `.github/factory/README.md` is now in `FACTORY_INSTALL_FILES` and in `package.json files`, so
+the controller, the board sync and the document explaining them arrive together. The README lists
+all seven installed files and its credential section no longer says "the Copilot harness needs no
+model secret" while asking for an OpenAI Codex key: it documents the shipped Pi engine
+(`PI_PROVIDER_BASE_URL` variable, `OPENAI_API_KEY` secret). The install test asserts the README is
+part of the shipped set.
+Files: .github/factory/README.md, lib/setup.js, package.json, test/setup.test.js, STATUS.md,
+.factory/state.json

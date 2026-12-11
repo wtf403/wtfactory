@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 37,
-  "last_cycle_at": "2026-12-11T16:20:00.000Z",
-  "last_task": "T-050",
+  "cycle": 38,
+  "last_cycle_at": "2026-12-11T16:40:00.000Z",
+  "last_task": "T-051",
   "backlog": [
     {
       "id": "T-001",
@@ -782,6 +782,22 @@
       ],
       "notes": "release.yml Dry-run installer now runs init wtf403/wtfactory --dry-run with GH_TOKEN, tees the plan and asserts 'Dry run complete'; a regression test in test/setup.test.js pins the step (no || true, existing repo, token, completion marker). npm test 135/135.",
       "updated_at": "2026-12-11T16:20:00.000Z"
+    },
+    {
+      "id": "T-051",
+      "title": "Ship the factory README with the controller it documents",
+      "priority": "P1",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (D5, D3)",
+      "status": "done",
+      "why": "The installer wrote chat-session.mjs and the session workflow into target repos but never .github/factory/README.md, so the file that explains the controller was repo-internal; the README also told users the Copilot harness needed no model secret and then asked for an OpenAI Codex key.",
+      "acceptance": "A target repo receives the factory README, and it describes the engine the installer actually ships.",
+      "verify": [
+        "npm test",
+        "npm pack --dry-run"
+      ],
+      "notes": "FACTORY_INSTALL_FILES + package.json files include .github/factory/README.md; the README now lists seven files and documents the shipped Pi engine (PI_PROVIDER_BASE_URL var + OPENAI_API_KEY secret) instead of the Copilot/Codex contradiction. npm test 135/135, npm pack lists it, init dry run installs it and exits 0.",
+      "updated_at": "2026-12-11T16:40:00.000Z"
     }
   ],
   "last_checks": {
