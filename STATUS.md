@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 31: T-044 shipped)
+Last updated: 2026-12-11 (cycle 35: T-048 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -43,7 +43,14 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `OPENAI_API_KEY` as an unread `AGENT_API_KEY`.
 - **T-044** `repoExists()` distinguishes a real 404 from an auth/network failure: only "not found"
   means "create the repository first", anything else is raised with the gh error text.
-- Release tags: v0.1.16 … v0.1.45.
+- **T-045** board admission (labeled open issues reach the board as `TODO`, never duplicated);
+  **T-046** the setup commit stages the compiled `.github` tree (action lock included);
+  **T-047** the scan skips an item labeled `blocked`.
+- **T-048** delivery-event Status transitions: the installed `board-sync.mjs` +
+  `factory-board-sync.yml` move a card forward on PR/issue events (`Test` → `Review` → `Completed`),
+  write `CI Status` from PR check runs, and never overwrite a `blocked`/`Analytics` item or an
+  unknown column. `Completed` is now reachable without a human drag (F6).
+- Release tags: v0.1.16 … v0.1.49.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -55,7 +62,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 93 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 131 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
@@ -150,11 +157,8 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-A fresh audit of the research reports produced T-045 (board admission, F5), T-046 (the action lock
-in the setup commit, P2-2) and T-047 (a blocked item is skipped by the scan, F7 remainder), all
-DONE: the remaining P1s need a live environment or a product decision, so the next tasks again come
-from the audit list below. `node scripts/factory-manager.mjs` reports "none ready" until a new task
-is added.
+Cycle 35 shipped T-048 (delivery-event Status transitions, F6). The backlog is drained again:
+`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -162,10 +166,9 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-- **F6** delivery-event Status transitions: the sync logic can be written and unit-tested locally,
-  but the board writes can only be verified on a live Projects V2 board.
 Still locally verifiable from the audit: **D16** no docs link/count validation, **P2-7** the
-controller duplicates `gh.js` helpers (deliberate: it ships standalone).
+controller duplicates `gh.js` helpers (deliberate: it ships standalone), and the board writes of
+T-045/T-047/T-048 (only verifiable on a live Projects V2 board).
 
 ## 6. Task log
 
@@ -1061,4 +1064,41 @@ Fix: `boardStatusQuery` reads `labels(first:20)` for each issue, `boardState` se
 `.github/factory/README.md` state the rule. Live board verification is still pending.
 Files: .github/factory/chat-session.mjs, test/chat-session.test.js, templates/factory.md,
 .github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
+STATUS.md, .factory/state.json
+
+### [T-048] Move the board Status forward on delivery events
+Status: DONE
+Source: docs/research/board-layer.md (F6)
+Evidence:
+  $ npm test
+  ℹ tests 131 · pass 131 · fail 0   (exit 0)
+
+  $ node --check .github/factory/board-sync.mjs
+  (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  │  (dry) install .github/factory/board-sync.mjs
+  │  (dry) install .github/workflows/factory-board-sync.yml
+  (exit 0)
+  $ node bin/wtfactory.js doctor
+  └  All good   (exit 0)
+Acceptance: A delivery's Status moves forward without a human drag (Review is not terminal), CI
+Status is written, and a human-set Blocked/Analytics is never overwritten.
+Fix: new `.github/factory/board-sync.mjs` (installed with the controller) reads the standard event
+payload and plans the transition: PR opened/reopened/synchronize → Test, ready_for_review → Review,
+merged or issue closed → Completed; a PR check run writes CI Status (passing/failing). `planSync`
+only moves forward (`Completed` terminal, unknown Status untouched), skips an item labeled
+`blocked` or parked in `Analytics`, and `prItemNumber` resolves the PR to its board item by the `PR`
+telemetry the controller wrote, then a closing keyword, then the PR number. The Status write uses
+the field's single-select option id (the board query now reads option ids); `syncBoard` surfaces a
+GraphQL error instead of silently doing nothing. `.github/workflows/factory-board-sync.yml` runs it
+on pull_request/issues/workflow_run events with the same fail-closed token preflight as the session
+workflow. Tests: 14 cases in test/board-sync.test.js (forward-only, human-status protection,
+CI Status gating, PR→item resolution, option-id mutation, error surfacing).
+Files: .github/factory/board-sync.mjs, .github/workflows/factory-board-sync.yml, lib/setup.js,
+package.json, test/board-sync.test.js, test/setup.test.js, README.md, .github/factory/README.md,
+templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
 STATUS.md, .factory/state.json

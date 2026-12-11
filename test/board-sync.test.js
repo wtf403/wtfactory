@@ -1,0 +1,190 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STATUSES,
+  normalizeStatus,
+  targetStatus,
+  ciStatus,
+  linkedNumbers,
+  prNumberFromUrl,
+  prItemNumber,
+  planSync,
+  eventInfo,
+  parseProjectUrl,
+  parseBoard,
+  singleSelectArgs,
+  textArgs,
+  syncBoard,
+} from '../.github/factory/board-sync.mjs';
+
+test('normalizeStatus matches board columns case- and space-insensitively', () => {
+  assert.equal(normalizeStatus('in progress'), 'InProgress');
+  assert.equal(normalizeStatus('IN PROGRESS'), 'InProgress');
+  assert.equal(normalizeStatus(' Review '), 'Review');
+  assert.equal(normalizeStatus(''), '');
+  assert.equal(normalizeStatus('Blocked'), 'Blocked', 'unknown values are kept, never coerced');
+});
+
+test('targetStatus maps delivery events forward', () => {
+  assert.equal(targetStatus({ event: 'pull_request', action: 'opened' }), 'Test');
+  assert.equal(targetStatus({ event: 'pull_request', action: 'synchronize' }), 'Test');
+  assert.equal(targetStatus({ event: 'pull_request', action: 'ready_for_review' }), 'Review');
+  assert.equal(targetStatus({ event: 'pull_request', action: 'closed', merged: true }), 'Completed');
+  assert.equal(targetStatus({ event: 'pull_request', action: 'closed', merged: false }), null);
+  assert.equal(targetStatus({ event: 'issues', action: 'closed' }), 'Completed');
+  assert.equal(targetStatus({ event: 'workflow_run', action: 'completed' }), null);
+});
+
+test('ciStatus only maps a real check outcome', () => {
+  assert.equal(ciStatus('success'), 'passing');
+  assert.equal(ciStatus('failure'), 'failing');
+  assert.equal(ciStatus('timed_out'), 'failing');
+  assert.equal(ciStatus('cancelled'), null);
+  assert.equal(ciStatus('skipped'), null);
+});
+
+test('planSync only moves forward (regression: F6)', () => {
+  const at = (status) => ({ id: 'i1', number: 5, status });
+  assert.deepEqual(planSync({ item: at('TODO'), event: 'pull_request', action: 'opened' }).updates, [{ field: 'Status', value: 'Test' }]);
+  assert.deepEqual(planSync({ item: at('Test'), event: 'pull_request', action: 'opened' }).updates, [], 'no backward move Test -> Test');
+  assert.deepEqual(planSync({ item: at('Review'), event: 'pull_request', action: 'opened' }).updates, [], 'no backward move Review -> Test');
+  assert.deepEqual(planSync({ item: at('Review'), event: 'pull_request', action: 'closed', merged: true }).updates, [{ field: 'Status', value: 'Completed' }]);
+  assert.deepEqual(planSync({ item: at('Completed'), event: 'issues', action: 'closed' }).updates, [], 'Completed is terminal');
+  assert.deepEqual(planSync({ item: at('') , event: 'pull_request', action: 'opened' }).updates, [{ field: 'Status', value: 'Test' }], 'an unset Status is filled in');
+});
+
+test('planSync never overwrites a human decision', () => {
+  const blocked = planSync({ item: { id: 'i', number: 1, status: 'Test', blocked: true }, event: 'pull_request', action: 'closed', merged: true });
+  assert.deepEqual(blocked.updates, []);
+  assert.match(blocked.notes.join(' '), /blocked/);
+  const triage = planSync({ item: { id: 'i', number: 1, status: 'Analytics' }, event: 'pull_request', action: 'opened' });
+  assert.deepEqual(triage.updates, []);
+  const unknown = planSync({ item: { id: 'i', number: 1, status: 'Blocked' }, event: 'pull_request', action: 'opened' });
+  assert.deepEqual(unknown.updates, [], 'an unknown column is not guessed at');
+});
+
+test('planSync writes CI Status for pull-request check runs only', () => {
+  const item = { id: 'i', number: 1, status: 'Test', ciStatus: null };
+  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [{ field: 'CI Status', value: 'failing' }]);
+  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'success' }).updates, [{ field: 'CI Status', value: 'passing' }]);
+  assert.deepEqual(planSync({ item, event: 'workflow_run', runEvent: 'push', conclusion: 'failure' }).updates, [], 'a push run is not a PR check');
+  assert.deepEqual(planSync({ item: { ...item, ciStatus: 'failing' }, event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure' }).updates, [], 'no rewrite of the same value');
+});
+
+test('prItemNumber prefers the PR telemetry the controller wrote', () => {
+  const items = [
+    { number: 7, pr: 'https://github.com/o/r/pull/41' },
+    { number: 9, pr: null },
+  ];
+  assert.equal(prItemNumber(items, { prNumber: 41, title: 'x', body: 'Closes #9' }), 7, 'telemetry wins over a body reference');
+  assert.equal(prItemNumber(items, { prNumber: 42, title: '', body: 'Closes #9' }), 9, 'closing keyword fallback');
+  assert.equal(prItemNumber([{ number: 42, pr: null }], { prNumber: 42 }), 42, 'same-number fallback');
+  assert.equal(prItemNumber(items, { prNumber: 99 }), null);
+});
+
+test('linkedNumbers reads closing keywords only', () => {
+  assert.deepEqual(linkedNumbers({ body: 'This closes #12 and fixes: #7' }), [12, 7]);
+  assert.deepEqual(linkedNumbers({ title: 'Resolve #3', body: 'see #8 for context' }), [3]);
+  assert.deepEqual(linkedNumbers({ body: 'no references' }), []);
+});
+
+test('prNumberFromUrl reads the PR number', () => {
+  assert.equal(prNumberFromUrl('https://github.com/o/r/pull/41'), 41);
+  assert.equal(prNumberFromUrl(''), null);
+});
+
+test('eventInfo normalizes the GitHub event payload', () => {
+  const pr = eventInfo({
+    action: 'closed',
+    pull_request: { number: 4, merged: true, html_url: 'https://github.com/o/r/pull/4', title: 't', body: 'b' },
+  }, 'pull_request');
+  assert.equal(pr.event, 'pull_request');
+  assert.equal(pr.action, 'closed');
+  assert.equal(pr.merged, true);
+  assert.equal(pr.prNumber, 4);
+  const run = eventInfo({ action: 'completed', workflow_run: { conclusion: 'failure', event: 'pull_request', pull_requests: [{ number: 4, url: 'https://api.github.com/repos/o/r/pulls/4' }] } }, 'workflow_run');
+  assert.equal(run.conclusion, 'failure');
+  assert.equal(run.runEvent, 'pull_request');
+  assert.equal(run.prNumber, 4);
+  assert.equal(run.prUrl, 'https://api.github.com/repos/o/r/pull/4');
+  const issue = eventInfo({ action: 'closed', issue: { number: 11 } }, 'issues');
+  assert.equal(issue.issueNumber, 11);
+});
+
+test('parseBoard reads field option ids and item telemetry', () => {
+  const board = parseBoard({
+    data: {
+      organization: {
+        projectV2: {
+          id: 'P1',
+          fields: { nodes: [
+            { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }] },
+            { id: 'F2', name: 'CI Status' },
+            { id: 'F3', name: 'PR' },
+          ] },
+          items: { nodes: [
+            { id: 'I1', content: { number: 5, labels: { nodes: [{ name: 'Blocked' }] } }, fieldValues: { nodes: [
+              { name: 'Test', field: { name: 'Status' } },
+              { text: 'https://github.com/o/r/pull/4', field: { name: 'PR' } },
+              { text: 'failing', field: { name: 'CI Status' } },
+            ] } },
+          ] },
+        },
+      },
+    },
+  });
+  assert.equal(board.projectId, 'P1');
+  assert.equal(board.fields.Status.options.Test, 'O1');
+  assert.equal(board.fields['CI Status'].id, 'F2');
+  assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing' });
+});
+
+test('field mutations use the option id for a single select and text for CI Status', () => {
+  const select = singleSelectArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', optionId: 'O' });
+  assert.match(select.join(' '), /singleSelectOptionId/);
+  assert.ok(select.includes('v=O'));
+  const text = textArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', value: 'failing' });
+  assert.match(text.join(' '), /value:\{text:\$v\}/);
+  assert.ok(text.includes('v=failing'));
+});
+
+test('syncBoard writes the forward Status and the CI Status', () => {
+  const payload = {
+    data: { user: { projectV2: {
+      id: 'P1',
+      fields: { nodes: [
+        { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }] },
+        { id: 'F2', name: 'CI Status' },
+        { id: 'F3', name: 'PR' },
+      ] },
+      items: { nodes: [{ id: 'I1', content: { number: 5, labels: { nodes: [] } }, fieldValues: { nodes: [
+        { name: 'Test', field: { name: 'Status' } },
+        { text: 'https://github.com/o/r/pull/41', field: { name: 'PR' } },
+      ] } }] },
+    } } },
+  };
+  const calls = [];
+  const run = (args) => {
+    calls.push(args.join(' '));
+    if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => String(a).startsWith('query='))) return payload;
+    return {};
+  };
+  const merged = syncBoard({ projectUrl: 'https://github.com/users/o/projects/2', info: { event: 'pull_request', action: 'closed', merged: true, prNumber: 41 }, run, log: () => {} });
+  assert.equal(merged.number, 5);
+  assert.deepEqual(merged.written, ['Status=Completed']);
+  assert.match(calls.at(-1), /singleSelectOptionId/);
+  assert.match(calls.at(-1), /v=O2/);
+
+  const ci = syncBoard({ projectUrl: 'https://github.com/users/o/projects/2', info: { event: 'workflow_run', runEvent: 'pull_request', conclusion: 'failure', prNumber: 41 }, run, log: () => {} });
+  assert.deepEqual(ci.written, ['CI Status=failing']);
+  assert.match(calls.at(-1), /v=failing/);
+});
+
+test('syncBoard surfaces a GraphQL error instead of writing nothing silently', () => {
+  const run = () => ({ errors: [{ message: 'Could not resolve to a ProjectV2' }] });
+  assert.throws(() => syncBoard({ projectUrl: 'https://github.com/orgs/o/projects/2', info: { event: 'issues', issueNumber: 3 }, run, log: () => {} }), /Could not resolve/);
+  assert.equal(parseProjectUrl('https://github.com/orgs/o/projects/2').kind, 'organization');
+  assert.equal(parseProjectUrl('https://github.com/users/o/projects/2').kind, 'user');
+  assert.equal(parseProjectUrl('nope'), null);
+  assert.equal(STATUSES.at(-1), 'Completed');
+});
