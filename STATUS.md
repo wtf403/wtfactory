@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 43: T-056 shipped)
+Last updated: 2026-12-11 (cycle 44: T-057 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -75,6 +75,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-056** scale-set input validation (A12 remainder): `githubConfigUrl` is validated (single
   line, no quotes, http(s) URL) before it enters the YAML, and `githubConfigUrlFor` rejects a
   non-slug owner/repo, so a crafted `--org`/`--repo` can no longer inject keys into `arc-scaleset.yaml`.
+- **T-057** one state machine (D11): Step 0's claim check now describes what `chat-session.mjs`
+  implements (claim keyed by head+harness+phase, 2 h TTL, release on failed dispatch, live-run guard)
+  instead of the old "fresh InProgress claim comment" rule, in both the template and the repo workflow.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -1307,3 +1310,22 @@ Fix: `configUrlValue()` applies the existing `tokenValue` guard plus a URL/proto
 `__GITHUB_CONFIG_URL__` is substituted; `githubConfigUrlFor()` validates the owner login and
 OWNER/REPO shape (single slash, repo charset) before building the URL.
 Files: lib/arc.js, test/arc.test.js, STATUS.md, .factory/state.json
+
+### [T-057] Make Step 0's claim check match the controller
+Status: DONE
+Source: docs/research/factory-docs.md (D11)
+Evidence:
+  $ npm test
+  ✔ the shipped workflow template does not drift from this repo's own workflow (regression: F10)
+  ℹ tests 146 · pass 146 · fail 0   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+Acceptance: The Step 0 claim text describes the controller's actual guard, and the same prose ships
+in the template.
+Fix: Step 0 item 2 now says the controller owns claims: stop on a live run or a held claim for the
+same head/harness/phase; a claim expires after 2 hours or is released when dispatch fails. Both
+`templates/factory.md` and `.github/workflows/factory.md` carry the identical paragraph (the F10
+drift test enforces it); the lock was recompiled.
+Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
+STATUS.md, .factory/state.json

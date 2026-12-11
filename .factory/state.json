@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 43,
-  "last_cycle_at": "2026-12-11T20:25:00.000Z",
-  "last_task": "T-056",
+  "cycle": 44,
+  "last_cycle_at": "2026-12-11T20:45:00.000Z",
+  "last_task": "T-057",
   "backlog": [
     {
       "id": "T-001",
@@ -877,6 +877,22 @@
       ],
       "notes": "configUrlValue() runs the existing tokenValue guard plus a URL/protocol check in renderScaleSet; githubConfigUrlFor validates OWNER (login regex) and OWNER/REPO (single slash, repo charset) before building the URL. Two regression tests cover YAML injection and malformed slugs. npm test 146/146.",
       "updated_at": "2026-12-11T20:25:00.000Z"
+    },
+    {
+      "id": "T-057",
+      "title": "Make Step 0's claim check match the controller",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/factory-docs.md (D11)",
+      "status": "done",
+      "why": "The workflow prose told the agent to stop on 'a fresh InProgress claim comment' while chat-session.mjs keys claims by head+harness+phase with a 2h TTL and a release marker, so the documented guard was a different state machine from the implemented one.",
+      "acceptance": "The Step 0 claim text describes the controller's actual guard, and the same prose ships in the template.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Step 0 item 2 now says the controller owns claims: stop on a live run or a held claim for the same head/harness/phase, 2h expiry, release on failed dispatch. Updated identically in templates/factory.md and .github/workflows/factory.md (the F10 drift test enforces that). Lock recompiled, 0 warnings. npm test 146/146.",
+      "updated_at": "2026-12-11T20:45:00.000Z"
     }
   ],
   "last_checks": {
