@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 35,
-  "last_cycle_at": "2026-12-11T18:51:00.000Z",
-  "last_task": "T-048",
+  "cycle": 36,
+  "last_cycle_at": "2026-12-11T19:10:00.000Z",
+  "last_task": "T-049",
   "backlog": [
     {
       "id": "T-001",
@@ -752,6 +752,21 @@
       ],
       "notes": "New .github/factory/board-sync.mjs + .github/workflows/factory-board-sync.yml (both installed by FACTORY_INSTALL_FILES). planSync: PR opened/synchronize -> Test, ready_for_review -> Review, merged or issue closed -> Completed; PR check run -> CI Status passing/failing. Forward-only, Completed terminal, unknown Status untouched, blocked label and Analytics never overwritten; prItemNumber resolves PR -> item via the PR telemetry, then closing keyword, then PR number; Status write uses the single-select option id; GraphQL errors surface. 14 new tests in test/board-sync.test.js. npm test 131/131, node --check ok, gh aw compile 0 warnings, init dry run exit 0, doctor green. Live board writes not yet verified.",
       "updated_at": "2026-12-11T18:51:00.000Z"
+    },
+    {
+      "id": "T-049",
+      "title": "Validate the docs against the corpus (counts and links)",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (D16)",
+      "status": "done",
+      "why": "Nothing validated the docs against the corpus: a stale count or a dead relative link in docs/README.md/ANALYSIS.md could rot silently, and the corpus counts were only checked by a one-off research audit.",
+      "acceptance": "A stale corpus count or a dead relative link in the docs fails npm test.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "New test/docs.test.js: derives corpus truth from files/JSON (425 news, 681 stories, 32 watches, 327 terms, 791 nodes/2279 edges, 21 subsystems, 9 essays), asserts manifest.json and stats.json agree, extracts every '<n> <unit>' claim from docs/README.md and docs/ANALYSIS.md and asserts equality, and resolves every relative markdown link in both bridge docs plus the factory/blog/news INDEX files and glossary.md. Proven red on a one-number edit, green after revert. npm test 134/134.",
+      "updated_at": "2026-12-11T19:10:00.000Z"
     }
   ],
   "last_checks": {
