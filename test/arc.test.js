@@ -33,6 +33,11 @@ test('helmInstructions documents provisioning of githubConfigSecret (regression:
   assert.match(out, /helm install my-runner /);
 });
 
+test('helmInstructions fills the installation id captured during init', () => {
+  assert.match(helmInstructions('r'), /github_app_installation_id=<INSTALLATION_ID>/);
+  assert.match(helmInstructions('r', { installationId: '12345' }), /github_app_installation_id=12345/);
+});
+
 test('renderScaleSet substitutes the config URL and set name into the YAML', () => {
   const yaml = renderScaleSet({ githubConfigUrl: 'https://github.com/acme', setName: 'acme-runner' });
   assert.match(yaml, /^githubConfigUrl: "https:\/\/github\.com\/acme"$/m);

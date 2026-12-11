@@ -122,7 +122,7 @@ async function cmdInit() {
   }
   const owner = repo.split('/')[0];
 
-  await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)) });
+  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)) });
   let boardUrl = opts.boardUrl;
   if (!boardUrl) {
     try {
@@ -137,7 +137,7 @@ async function cmdInit() {
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel });
+  const label = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }
