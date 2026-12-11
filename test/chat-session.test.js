@@ -10,6 +10,9 @@ import {
   parseProjectUrl,
   boardStatusQuery,
   statusFromProjectItems,
+  itemsFromProjectPayload,
+  readBoard,
+  scanTarget,
   resolveBoardStatus,
   parseSteer,
   isTrustedComment,
@@ -87,6 +90,36 @@ test('resolveBoardStatus queries the project and honours GraphQL errors', () => 
     /invalid project URL/,
   );
   assert.match(boardStatusQuery('organization'), /organization\(login:\$owner\)/);
+});
+
+test('itemsFromProjectPayload lists every issue with its Status', () => {
+  const payload = { data: { user: { projectV2: { items: { nodes: [
+    { content: { number: 4 }, fieldValues: { nodes: [{ name: 'Review', field: { name: 'Status' } }] } },
+    { content: null, fieldValues: { nodes: [] } },
+    { content: { number: 5 }, fieldValues: { nodes: [{ name: 'NoPriority', field: { name: 'Priority' } }] } },
+  ] } } } } };
+  assert.deepEqual(itemsFromProjectPayload(payload), [
+    { number: 4, status: 'Review' },
+    { number: 5, status: null },
+  ]);
+  assert.deepEqual(itemsFromProjectPayload({ data: {} }), []);
+});
+
+test('a scheduled scan picks the highest-priority phase off the board', () => {
+  const run = () => ({ data: { organization: { projectV2: { items: { nodes: [
+    { content: { number: 1 }, fieldValues: { nodes: [{ name: 'Analytics', field: { name: 'Status' } }] } },
+    { content: { number: 2 }, fieldValues: { nodes: [{ name: 'Test', field: { name: 'Status' } }] } },
+    { content: { number: 3 }, fieldValues: { nodes: [{ name: 'InProgress', field: { name: 'Status' } }] } },
+  ] } } } } });
+  assert.deepEqual(scanTarget({ projectUrl: 'https://github.com/orgs/o/projects/9', run }), { number: 3, status: 'InProgress' });
+  assert.equal(scanTarget({ projectUrl: 'https://github.com/orgs/o/projects/9', run: () => ({ data: { organization: { projectV2: { items: { nodes: [
+    { content: { number: 1 }, fieldValues: { nodes: [{ name: 'TODO', field: { name: 'Status' } }] } },
+  ] } } } } }) }), null);
+  assert.throws(() => readBoard({ projectUrl: 'nope', run }), /invalid project URL/);
+  assert.throws(
+    () => readBoard({ projectUrl: 'https://github.com/users/me/projects/2', run: () => ({ errors: [{ message: 'Could not resolve to a ProjectV2' }] }) }),
+    /Could not resolve to a ProjectV2/,
+  );
 });
 
 test('a fresh claim is held', () => {
