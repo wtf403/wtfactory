@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 61: T-081 the packed tarball is verified to run the installer)
+Last updated: 2026-12-11 (cycle 62: T-082 the independent verifier runs the hidden test oracle)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -160,6 +160,16 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `--version` equals `package.json`, the shipped template and controller exist, a dry-run `init`
   reaches "Dry run complete", and the cwd stays empty. Proven red by dropping
   `.github/factory/chat-session.mjs` from `package.json files`. `npm test` 182/182.
+- **T-082** the independent verifier (roadmap Phase 3, locally testable half): `.github/factory/verifier.mjs`
+  + `factory-verify.yml` run on every pull request. It builds a clean `git worktree` of the PR head,
+  restores the whole `test/` tree from the base commit and removes PR-only test files, pins the base
+  `package.json` scripts, and runs `npm test` (the hidden oracle), so a PR cannot pass by editing the
+  tests it is judged by or weakening the test command. It flags test weakening (net-lost
+  assertions/deleted files/unreadable diff, with a `test-removal:` escape hatch), reuses the policy
+  review, maps the linked issue's acceptance checklist to the PR body (`AC1..ACn` →
+  verified/unverified/referenced/missing; a PR referencing none fails), and posts one sticky verdict
+  comment; the check exits non-zero on failure. `oracle-exception:` is the explicit escape hatch for
+  a deliberate behaviour change that supersedes an old test. `npm test` 196/196.
 
 ## 1. Verified project snapshot
 
@@ -263,14 +273,15 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 61 shipped T-081 (the packed tarball is now tested as an installed product, not just a file
-list). Cycle 60 shipped T-080 (the init re-run path has a real end-to-end regression test) and
-cycle 59 shipped T-079 (the ARC runner image is pinned by digest).
+Cycle 62 shipped T-082 (the independent verifier: the base test suite now runs against every pull
+request in a clean worktree, so a PR cannot pass by editing its own tests). Cycle 61 shipped T-081
+(the packed tarball is tested as an installed product) and cycle 60 shipped T-080 (the init re-run
+path has a real end-to-end regression test).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
 choices, so the next cycle should either take one of those, re-audit a report against `main`, or
-start the roadmap Phase 3 verifier (an independent Test-phase job), which is the last substantial
-unimplemented item but needs a design decision and a live run to verify.
+continue roadmap Phase 3 with its isolated half (Phase 3.1: the verifier on its own runner job),
+which needs a real separate runner and a live AW run to verify.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -1868,5 +1879,37 @@ the runtime deps from the checkout (offline, same tree), puts the fake installer
 shipped template and controller exist inside the install, so a `files` regression fails here as well
 as in the manifest test. Skipped on Windows (symlink/tar).
 Files: test/package.test.js, STATUS.md, .factory/state.json
+
+### [T-082] Independent verifier: hidden test oracle + verdict artifact
+Status: DONE
+Source: docs/ANALYSIS.md roadmap Phase 3 (isolated verifier), section 11 (no independent verifier /
+no hidden test execution), docs/research/factory-docs.md P2.1
+Evidence:
+  $ node --test test/verifier.test.js
+  ℹ tests 14 · pass 14 · fail 0   (exit 0)
+
+  $ # the real oracle on this repo's own history: base ff0d0ff, head f27145b (T-081)
+  restored 15 test files · removed test/package.test.js (PR-only) · base test command pinned
+  $ npm test   # inside the oracle worktree
+  ℹ tests 181 · pass 181 · fail 0   (exit 0)
+
+  $ npm test
+  ℹ tests 196 · pass 196 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → Dry run complete (exit 0)
+  $ node bin/wtfactory.js doctor                            → All good (exit 0)
+Acceptance: The verifier runs the base test suite against the PR head in a clean worktree, detects
+test weakening, maps issue acceptance criteria to the PR body, posts one sticky verdict comment, and
+exits non-zero on failure.
+Fix: `prepareOracle` creates a detached `git worktree` of the PR head, restores every base file under
+the test paths (`git show base:path`), removes PR-only test files, pins the base `package.json`
+scripts and links the checkout's `node_modules`; `runOracle` runs `npm test` there (stripping an
+inherited `NODE_TEST_CONTEXT`, which would make node --test skip every file and turn the oracle into
+a green no-op). `testFileDiff` counts added/removed assertion and test lines per test file;
+`renderArtifact` builds the sticky comment; `upsertComment` PATCHes the marker comment instead of
+duplicating it. The fixture-repo tests prove the oracle red against a PR that edits its tests to match
+broken code and weakens the test command, and green on an additive PR.
+Files: .github/factory/verifier.mjs, .github/workflows/factory-verify.yml, test/verifier.test.js,
+test/setup.test.js, .github/factory/README.md, package.json, lib/setup.js, STATUS.md, .factory/state.json
 
 

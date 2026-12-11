@@ -40,8 +40,10 @@ test('the session controller is installed into target repos (regression: P0.1)',
   assert.ok(dest.includes('.github/factory/board-sync.mjs'), 'the board sync ships with the controller');
   assert.ok(dest.includes('.github/workflows/factory-board-sync.yml'));
   assert.ok(dest.includes('.github/factory/README.md'), 'the README explaining the controller ships with it (D5)');
+  assert.ok(dest.includes('.github/factory/verifier.mjs'), 'the independent verifier ships with the controller');
+  assert.ok(dest.includes('.github/workflows/factory-verify.yml'));
   const files = factoryFileContents();
-  assert.equal(files.length, 5);
+  assert.equal(files.length, 7);
   for (const f of files) {
     assert.ok(f.body.length > 500, `${f.to} must ship real content`);
     assert.equal(f.from, f.to, 'installed from the package copy of the same path');
