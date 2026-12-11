@@ -5,7 +5,7 @@ import * as clack from '@clack/prompts';
 import { preflight, stepApp, stepBoard, stepWorkflows, stepAdmissionLabel, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
-import { parseFlag, parseValue, positional } from '../lib/args.js';
+import { parseFlag, parseValue, positional, unknownOptions, closestOption } from '../lib/args.js';
 
 // Single source of truth: the version shipped in package.json.
 const VERSION = createRequire(import.meta.url)('../package.json').version;
@@ -20,6 +20,9 @@ Usage:
   npx wtfactory arc --org LOGIN [--repo OWNER/REPO] [--runner label]
                                             print ARC install + write arc-scaleset.yaml
   npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth, kubectl, helm)
+
+Every option is checked: an unknown or misspelled option is an error (never
+ignored), and a boolean option takes no =value.
 
 init options:
   --repo <owner/name>   repository to install into (same as the positional)
@@ -53,7 +56,49 @@ const flag = (n, d) => parseFlag(args, n, d);
 // A flag that must carry a value: `--app` alone is an error, never the string "true".
 const value = (n, d) => parseValue(args, n, d, { onError: (m) => { console.error(m); process.exit(1); } });
 
+// Every option each command reads. `value` options consume the next token;
+// `boolean` options never carry one. An option outside this table is a usage
+// error, never silently ignored: `--dryrun` used to run a REAL install, and
+// `--dry-run=false` reads as true (any value does), so both are rejected.
+const OPTIONS = {
+  init: {
+    value: ['repo', 'app', 'manifest-code', 'runner', 'namespace', 'runner-group', 'min-runners',
+      'max-runners', 'container-mode', 'board-title', 'pi-base', 'pi-model', 'board-url'],
+    boolean: ['help', 'insecure-http', 'no-app', 'force', 'dry-run', 'yes'],
+  },
+  board: { value: ['owner', 'board-title'], boolean: ['help', 'dry-run'] },
+  arc: {
+    value: ['org', 'repo', 'runner', 'namespace', 'runner-group', 'min-runners', 'max-runners', 'container-mode'],
+    boolean: ['help', 'force'],
+  },
+  doctor: { value: [], boolean: ['help'] },
+};
+
+function checkOptions(cmd) {
+  const spec = OPTIONS[cmd];
+  const known = [...spec.value, ...spec.boolean];
+  const bad = unknownOptions(args, { known, valueFlags: spec.value });
+  if (!bad.length) return;
+  for (const o of bad) {
+    if (o === '--') {
+      console.error("`--` is not supported: an argument is either an option or the positional OWNER/REPO");
+      continue;
+    }
+    const name = o.split('=')[0];
+    if (!known.includes(name.slice(2))) {
+      const near = closestOption(name, known);
+      console.error(`unknown option: ${o}${near ? ` (did you mean ${near}?)` : ''}`);
+    } else {
+      console.error(`${name} does not take a value: ${o}`);
+    }
+  }
+  console.error(`Run 'npx wtfactory help' for the options ${cmd} accepts.`);
+  process.exit(1);
+}
+
 async function doctor() {
+  checkOptions('doctor');
+  if (flag('help', false)) { help(); process.exit(0); }
   s.intro('wtfactory doctor');
   const { kubectlOk, helmOk } = await import('../lib/arc.js');
   const rows = [
@@ -73,6 +118,8 @@ async function doctor() {
 }
 
 async function cmdBoard() {
+  checkOptions('board');
+  if (flag('help', false)) { console.log('Usage: npx wtfactory board --owner LOGIN [--board-title T] [--dry-run]'); process.exit(0); }
   const owner = value('owner');
   if (!owner) { console.error('Usage: npx wtfactory board --owner LOGIN'); process.exit(1); }
   s.intro('wtfactory board');
@@ -89,6 +136,7 @@ async function cmdBoard() {
 }
 
 async function cmdArc() {
+  checkOptions('arc');
   const org = value('org');
   const usage = () => console.error(`Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label]
        [--namespace ns] [--runner-group g] [--min-runners n] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
@@ -124,12 +172,11 @@ Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
 }
 
 async function cmdInit() {
+  checkOptions('init');
+  if (flag('help', false)) { help(); process.exit(0); }
   // The repository is the first positional token, wherever it sits among the
   // flags (a flag's value is never mistaken for it), or --repo explicitly.
-  const repo = value('repo', null) || positional(args, {
-    valueFlags: ['app', 'manifest-code', 'runner', 'namespace', 'runner-group', 'min-runners',
-      'max-runners', 'container-mode', 'board-title', 'pi-base', 'pi-model', 'board-url'],
-  });
+  const repo = value('repo', null) || positional(args, { valueFlags: OPTIONS.init.value });
   if (!repo || !repo.includes('/')) { console.error('Usage: npx wtfactory init OWNER/REPO [options]'); process.exit(1); }
   const dry = Boolean(flag('dry-run', false));
   const yes = Boolean(flag('yes', false));

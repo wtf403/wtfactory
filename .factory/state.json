@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 71,
-  "last_cycle_at": "2026-12-12T02:05:00.000Z",
-  "last_task": "T-094",
+  "cycle": 72,
+  "last_cycle_at": "2026-12-12T03:20:00.000Z",
+  "last_task": "T-095",
   "backlog": [
     {
       "id": "T-001",
@@ -1505,6 +1505,24 @@
       ],
       "updated_at": "2026-12-12T02:05:00.000Z",
       "notes": "PR: parsePolicy reads [a, b] flow sequences (quoted items, commas inside quotes) and fails closed (policy.unreadable) on an unknown grade, a non-integer max_changed_lines, a scalar protected_paths, an auto_approve flow map and a recognized key spelled without its colon. Two new tests proven red against the old parser. npm test 225/225, dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-095",
+      "title": "The CLI silently ignored an unknown or misspelled option, so a typoed --dry-run ran a real install",
+      "priority": "P1",
+      "phase": 1,
+      "source": "self-directed audit (bin/wtfactory.js option parsing)",
+      "status": "done",
+      "why": "parseFlag returns the default for a flag it does not find, so `init --dryrun OWNER/REPO` (or `arc --runnr x`) looked like a normal run and proceeded as a REAL install with no dry-run guard; `--dry-run=false` also read as true, because a boolean flag is Boolean('false'). A misspelled option silently doing the dangerous thing is the worst failure mode for an installer that opens an App page and creates a board.",
+      "acceptance": "An unknown or misspelled option is a usage error naming it (with a suggestion when close) before the command does anything; a boolean option given =value is an error; a flag's value (a negative number, a URL) is never mistaken for an option; init --help prints the options.",
+      "verify": [
+        "npm test",
+        "node --test test/cli.test.js",
+        "node bin/wtfactory.js init --dryrun",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "updated_at": "2026-12-12T03:20:00.000Z",
+      "notes": "lib/args.js gains unknownOptions() and closestOption(); bin/wtfactory.js declares every option per command (OPTIONS), rejects anything else in checkOptions(), and init now honours --help. Two new CLI tests proven red first. npm test 227/227, dry run exit 0, doctor green."
     }
   ],
   "last_checks": {

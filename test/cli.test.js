@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,4 +100,39 @@ test('init finds the repository past flags, and accepts --repo (T-093)', () => {
   } finally {
     fake.restore();
   }
+});
+
+test('an unknown or misspelled option is a usage error, never a silent real install (T-095)', () => {
+  // A typo used to be ignored, so the command ran for real.
+  const typo = run(['init', 'acme/demo', '--dryrun']);
+  assert.equal(typo.status, 1);
+  assert.match(typo.stderr, /unknown option: --dryrun/);
+  assert.match(typo.stderr, /did you mean --dry-run\?/);
+  assert.doesNotMatch(`${typo.stdout}${typo.stderr}`, /No model gateway|Dry run complete/,
+    'the typoed run never starts');
+
+  // A boolean given a value is a usage error, not a silent "true".
+  const valued = run(['init', 'acme/demo', '--dry-run=false']);
+  assert.equal(valued.status, 1);
+  assert.match(valued.stderr, /--dry-run does not take a value/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-unknown-'));
+
+  // A flag's value is never mistaken for an option.
+  const negative = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--max-runners', '-1'], { cwd: dir });
+  assert.equal(negative.status, 1);
+  assert.match(`${negative.stdout}${negative.stderr}`, /maxRunners must be a positive integer/);
+
+  // A typoed option writes nothing.
+  const badArc = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--runnr', 'x'], { cwd: dir });
+  assert.equal(badArc.status, 1);
+  assert.match(badArc.stderr, /unknown option: --runnr/);
+  assert.equal(existsSync(join(dir, 'arc-scaleset.yaml')), false, 'no scale set from a typoed run');
+});
+
+test('init --help prints the options instead of a bare usage error', () => {
+  const r = run(['init', '--help']);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /init options:/);
+  assert.match(r.stdout, /--repo OWNER\/REPO/);
 });

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 71: T-094 the policy parser no longer ignores a flow-style protected_paths list or a malformed stricter value)
+Last updated: 2026-12-12 (cycle 72: T-095 the CLI rejects an unknown or misspelled option instead of running a real install)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,6 +273,17 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
+Cycle 72 shipped T-095: a misspelled option no longer runs the dangerous thing.
+`parseFlag` returns the default for a flag it never finds, so `init --dryrun OWNER/REPO` (or
+`arc --runnr x`) looked like a normal run and proceeded as a **real** install with no dry-run guard,
+and `--dry-run=false` read as true because a boolean flag is `Boolean('false')`. For an installer
+that opens an App page and creates a board, a typo silently doing the live thing is the worst
+failure mode. `lib/args.js` gains `unknownOptions()` (skips each value-taking flag and its value, so
+`--max-runners -1` is a value, not an option) and `closestOption()`; `bin/wtfactory.js` declares
+every option each command reads, rejects anything else before doing any work, rejects `=value` on a
+boolean, and `init --help` now prints the options instead of a bare usage error. Two new CLI tests
+were proven red first (the typo reached the real gateway check; `--dry-run=false` completed a dry
+run); `npm test` 227/227.
 Cycle 71 shipped T-094: the repository policy gate no longer widens silently.
 `.github/factory/board-sync.mjs` `parsePolicy()` only understood block-style YAML, so a valid
 flow-style list (`protected_paths: [lib/auth/, database/migrations/]`) parsed as an **empty**
