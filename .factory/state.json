@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 64,
-  "last_cycle_at": "2026-12-11T21:01:34.800Z",
-  "last_task": "T-084",
+  "cycle": 65,
+  "last_cycle_at": "2026-12-11T21:05:21.522Z",
+  "last_task": "T-085",
   "backlog": [
     {
       "id": "T-001",
@@ -1333,6 +1333,70 @@
       ],
       "notes": "Options now go through gh -F bracket fields as a real typed array; single-select fields are created with their option set; merge preserves existing colours; owner-lookup auth errors are surfaced instead of reported as owner not found. npm test 199/199.",
       "updated_at": "2026-12-11T21:01:34.801Z"
+    },
+    {
+      "id": "T-085",
+      "title": "Hidden oracle covers every test layout, not just test/",
+      "priority": "P1",
+      "phase": 3,
+      "source": "self-directed audit of .github/factory/verifier.mjs",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "oraclePlan defaulted to testPaths=[test], so repos using tests/, __tests__/ or co-located *.test.js got an empty plan and the oracle ran the PR own tests.",
+      "acceptance": "oraclePlan restores base harness files and removes PR-only ones in every isTestFile layout, with a regression test.",
+      "verify": [
+        "npm test",
+        "node --test test/verifier.test.js",
+        "node --check .github/factory/verifier.mjs"
+      ],
+      "notes": "oraclePlan now filters with isTestFile; testPaths is an additive override. npm test 200/200.",
+      "updated_at": "2026-12-11T21:05:21.522Z"
+    },
+    {
+      "id": "T-086",
+      "title": "Policy gate trusts the pull request own policy file",
+      "priority": "P1",
+      "phase": 5,
+      "source": "self-directed audit (verifier.mjs:462, board-sync.mjs:440)",
+      "status": "open",
+      "why": "The policy is loaded from the PR checkout/merge ref, so a PR can widen its own gate.",
+      "acceptance": "Policy read from the base commit, with a regression test where the PR edits the policy.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "",
+      "updated_at": "2026-12-11T21:05:21.522Z"
+    },
+    {
+      "id": "T-087",
+      "title": "One busy board item starves the scheduled scan",
+      "priority": "P1",
+      "phase": 5,
+      "source": "self-directed audit (chat-session.mjs:236-253)",
+      "status": "open",
+      "why": "The scan returns on the first skipped item instead of trying the next candidate.",
+      "acceptance": "Scan dispatches an idle item while another is running, with a regression test.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "",
+      "updated_at": "2026-12-11T21:05:21.522Z"
+    },
+    {
+      "id": "T-088",
+      "title": "Re-running init after merging the setup PR aborts with a raw git error",
+      "priority": "P2",
+      "phase": 2,
+      "source": "self-directed audit (lib/setup.js:397)",
+      "status": "open",
+      "why": "A second init after the setup PR is merged dies on nothing-to-commit; the partial summary can also misreport secrets and dry-run.",
+      "acceptance": "A merged-PR re-run exits 0 and the partial summary reflects reality, covered by an e2e test.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "",
+      "updated_at": "2026-12-11T21:05:21.522Z"
     }
   ],
   "last_checks": {

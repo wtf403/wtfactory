@@ -127,6 +127,17 @@ test('oraclePlan restores the base harness and drops PR-only test files', () => 
   assert.deepEqual(oraclePlan({ base: ['tests/x.js'], head: [], testPaths: ['tests'] }).restore, ['tests/x.js']);
 });
 
+test('oraclePlan finds the harness in every layout isTestFile knows, not just test/', () => {
+  // Regression: the default was ['test'], so a repo using tests/, __tests__/ or
+  // co-located *.test.js got restore: [] and the oracle ran the PR's own tests.
+  const plan = oraclePlan({
+    base: ['tests/a.test.js', '__tests__/b.js', 'src/c.test.js', 'src/c.js', 'test/d.test.js'],
+    head: ['tests/a.test.js', 'tests/new.test.js', 'src/c.test.js', 'src/c.js'],
+  });
+  assert.deepEqual(plan.restore, ['__tests__/b.js', 'src/c.test.js', 'test/d.test.js', 'tests/a.test.js']);
+  assert.deepEqual(plan.remove, ['tests/new.test.js']);
+});
+
 test('the oracle runs the base suite against the PR code, even when the PR edits both the code and its tests', (t) => {
   const repo = fixtureRepo(t);
   repo.git('checkout', '-q', '-b', 'pr');

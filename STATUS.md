@@ -1962,3 +1962,50 @@ merge preserves an existing option's colour/description. The owner lookup also n
 Acceptance: every GraphQL mutation createBoard sends is schema-valid (enum type names, variable
 types, required option fields), covered by behavioural tests against the fake gh.
 Files: lib/board.js, test/board.test.js, STATUS.md, .factory/state.json
+
+### [T-085] Hidden oracle covers every test layout, not just test/
+Status: DONE
+Source: self-directed audit of .github/factory/verifier.mjs (no ready backlog task)
+Evidence:
+  $ npm test
+  ℹ tests 200 · pass 200 · fail 0   (exit 0)
+  $ node --test test/verifier.test.js
+  ℹ tests 15 · pass 15 · fail 0   (exit 0)
+  $ node --check .github/factory/verifier.mjs
+  (exit 0)
+Fix: `oraclePlan` defaulted to `testPaths = ['test']`, so a repository whose tests live in
+`tests/`, `__tests__/` or next to the source (`*.test.js`) got `restore: []`/`remove: []` and the
+"hidden" oracle simply ran the pull request's own tests against its own code. The plan now selects
+harness files with `isTestFile` (the same predicate the rest of the module uses), with `testPaths`
+kept as an additive override.
+Acceptance: `oraclePlan` restores base test files and drops PR-only ones in every layout
+`isTestFile` recognises; covered by a unit regression test.
+Files: .github/factory/verifier.mjs, test/verifier.test.js, STATUS.md, .factory/state.json
+
+### [T-086] Policy gate trusts the pull request's own policy file
+Status: OPEN
+Source: self-directed audit of .github/factory/verifier.mjs:462 and board-sync.mjs:440
+Why: `loadPolicy(repoPath)` / `loadPolicy('.')` read `.github/factory-policy.yml` from the PR
+checkout (or merge ref), so a delivery PR that edits the policy can widen its own
+`max_merge_risk` / `max_changed_lines` or empty `protected_paths` and pass the gate it is judged by.
+Acceptance: the verifier and board-sync read the policy from the base commit (the PR cannot change
+the rules it is checked against), with a regression test where the PR edits the policy.
+
+### [T-087] One busy board item starves the scheduled scan
+Status: OPEN
+Source: self-directed audit of .github/factory/chat-session.mjs:236-253, 644-651
+Why: the scan picks one item, checks live run/claim for it only and returns on a skip, so while one
+item runs (or holds a claim for up to the 2 h TTL) every scan dispatches nothing even when other
+items are idle.
+Acceptance: the scan tries the next candidate when one item is skipped, with a regression test that
+dispatches an idle item while another is running.
+
+### [T-088] Re-running init after merging the setup PR aborts with a raw git error
+Status: OPEN
+Source: self-directed audit of lib/setup.js:397
+Why: once the setup PR is merged, a second `init` finds every file already written, `git commit`
+exits non-zero ("nothing to commit") and the whole install dies, even though the desired state is
+already reached. The partial summary can also print "NOT set" for a secret it just set, and "dry
+run" for a real failed run.
+Acceptance: a re-run after the setup PR is merged exits 0 (idempotent), and the partial summary
+reflects what actually succeeded; covered by an end-to-end test with the fake gh.
