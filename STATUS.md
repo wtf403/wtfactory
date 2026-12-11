@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 27: T-040 shipped)
+Last updated: 2026-12-11 (cycle 28: T-041 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -30,7 +30,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   no longer advertises the nonexistent `doctor --repo`, and the README copy-paste line is gone.
 - **T-034** end-of-run summary: `init` prints a checklist (board, setup PR, runner, which secrets are
   set) and the same checklist as "Partial install" when a later step throws.
-- Release tags: v0.1.16 … v0.1.34.
+- **T-040** (#91) telemetry write-back to the board (Attempt/PR/Head SHA/Blocker Reason).
+- **T-041** token-scope preflight: a real install checks `repo`, `workflow` and `project` (unless
+  `--board-url`) before the App step and prints the exact `gh auth refresh -s ...` command; a token
+  whose scopes cannot be read (App token, fine-grained PAT) is never blocked.
+- Release tags: v0.1.16 … v0.1.41.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -137,7 +141,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-040. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-041. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -874,3 +878,31 @@ created, and any telemetry error is logged and swallowed so it cannot break a di
 stays with the workflow that runs the checks and `Cost` is documented as free-form TEXT (it cannot
 be summed by the API). `.github/factory/README.md` documents the write-back.
 Files: .github/factory/chat-session.mjs, lib/board.js, .github/factory/README.md, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-041] Preflight the gh token scopes a real install needs
+Status: DONE
+Source: docs/research/github-layer.md (P1-7)
+Evidence:
+  $ npm test
+  ✔ authScopes reads X-OAuth-Scopes and a missing header is unknown, not empty (T-041)
+  ✔ preflight checks the gh token scopes a real install needs (T-041)
+  ℹ tests 105 · pass 105 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run; echo $?
+  0   (dry runs check no scopes)
+
+  $ # a gh whose token has only repo, workflow
+  $ PATH="$FAKE:$PATH" node bin/wtfactory.js board --owner wtf403; echo $?
+  ■  Missing: gh token scope: project (run: gh auth refresh -s project)
+  1
+  $ PATH="$FAKE:$PATH" node bin/wtfactory.js board --owner wtf403 --dry-run; echo $?
+  0
+Acceptance: A missing scope is reported before the App install (not after it, when board
+creation fails), with the exact command that fixes it, and an unreadable token type is not blocked.
+Fix: `authScopes(run = gh)` reads the `X-OAuth-Scopes` header from `gh api -i user` and returns
+`null` when it is absent (App token / fine-grained PAT) or the call fails; `missingScopes(required,
+present)` never blocks on an unknown token. `preflight({ aw, scopes })` appends
+`gh token scope: ... (run: gh auth refresh -s ...)`. `init` asks for `repo`, `workflow` and
+`project` (unless `--board-url`) on a real run; `board` asks for `project` unless `--dry-run`;
+`doctor` and dry runs are unchanged.
+Files: lib/gh.js, lib/setup.js, bin/wtfactory.js, test/gh.test.js, test/setup.test.js, test/helpers/fake-gh.js, README.md, STATUS.md, .factory/state.json

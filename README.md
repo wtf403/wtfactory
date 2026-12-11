@@ -36,4 +36,6 @@ PI_API_KEY=... APP_PRIVATE_KEY=... APP_ID=... APP_INSTALLATION_ID=... \
 
 Any value that is missing is skipped with a warning (set the repo secret later). Without `--yes` the same env vars are still used when present instead of prompting.
 
+A real install preflights the token scopes it needs (`repo`, `workflow`, and `project` unless `--board-url` is given) and stops before the App step with the exact `gh auth refresh -s ...` command. A token whose scopes cannot be read (GitHub App token, fine-grained PAT) is not blocked.
+
 Requires: `gh`, `gh extension install github/gh-aw`, `git`, node 18+.
