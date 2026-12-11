@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 14,
-  "last_cycle_at": "2026-12-11T13:34:27.318Z",
-  "last_task": "T-023",
+  "cycle": 15,
+  "last_cycle_at": "2026-12-11T13:41:31.072Z",
+  "last_task": "T-025",
   "backlog": [
     {
       "id": "T-001",
@@ -367,6 +367,32 @@
       "status": "done",
       "updated_at": "2026-12-11T13:34:27.318Z",
       "notes": "Merged in PR #72 (01bc8ac); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-024",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md",
+      "verify": [
+        "npm test"
+      ],
+      "title": "Make re-running init safe and idempotent",
+      "status": "done",
+      "updated_at": "2026-12-11T13:41:31.072Z",
+      "notes": "Merged in PR #74 (e9c330a); npm test green (80 tests), init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-025",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md",
+      "verify": [
+        "npm test"
+      ],
+      "title": "Preflight only checks what the command uses",
+      "status": "done",
+      "updated_at": "2026-12-11T13:41:31.072Z",
+      "notes": "Merged in PR #75 (38d2eb2); npm test green (80 tests), init dry run exit 0, doctor green."
     }
   ],
   "last_checks": {
