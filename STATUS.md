@@ -150,9 +150,10 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-A fresh audit of the research reports produced T-045 (board admission, F5), which is now DONE: the
-remaining P1s need a live environment or a product decision, so the next tasks again come from the
-audit list below. `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+A fresh audit of the research reports produced T-045 (board admission, F5) and T-046 (the action
+lock in the setup commit, P2-2), both DONE: the remaining P1s need a live environment or a product
+decision, so the next tasks again come from the audit list below. `node scripts/factory-manager.mjs`
+reports "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -162,9 +163,8 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
   Making one the source of the other changes what users get, so it needs a product decision.
 - **F6** delivery-event Status transitions: the sync logic can be written and unit-tested locally,
   but the board writes can only be verified on a live Projects V2 board.
-Still locally verifiable from the audit: **P2-2** the setup PR does not commit
-`.github/aw/actions-lock.json` that `gh aw compile` writes, **D16** no docs link/count validation,
-**P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships standalone).
+Still locally verifiable from the audit: **D16** no docs link/count validation, **P2-7** the
+controller duplicates `gh.js` helpers (deliberate: it ships standalone).
 
 ## 6. Task log
 
@@ -1018,3 +1018,21 @@ workflow docs describe the rule. Not yet verified against a live Projects V2 boa
 Files: .github/factory/chat-session.mjs, test/chat-session.test.js, templates/factory.md,
 .github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
 README.md, lib/setup.js, STATUS.md, .factory/state.json
+
+### [T-046] Commit the compiled action lock with the setup PR
+Status: DONE
+Source: docs/research/github-layer.md (P2-2)
+Evidence:
+  $ npm test
+  ℹ tests 117 · pass 117 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0)
+Acceptance: The setup commit stages every file `gh aw compile` wrote under .github (the action
+lock included) plus the installed extras.
+Fix: `setupCommitPaths(extra)` returns `['-A', '.github', ...extras]` and `stepWorkflows` uses it
+for `git add`, so `.github/aw/actions-lock.json` (and anything else compile refreshes) is committed
+instead of dying with the temp clone. The regression test runs a real `git init` in a temp dir,
+creates the action lock and the workflow files, stages them through the same helper and asserts
+every file is in the index.
+Files: lib/setup.js, test/setup.test.js, STATUS.md, .factory/state.json

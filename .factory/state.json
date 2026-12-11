@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 32,
-  "last_cycle_at": "2026-12-11T15:40:00.000Z",
-  "last_task": "T-045",
+  "cycle": 33,
+  "last_cycle_at": "2026-12-11T15:55:00.000Z",
+  "last_task": "T-046",
   "backlog": [
     {
       "id": "T-001",
@@ -705,6 +705,21 @@
       ],
       "notes": "chat-session.mjs: planAdmission() (open + labeled + not already on the board, deduped by number), listAdmissionIssues() (one gh issue list per label, ORed), admitArgs()/statusArgs() (gh project item-add then item-edit --field Status --value TODO), admitBoardItems() runs on a scheduled --dispatch scan only, best effort (a failed item is logged and skipped). ADMIT_LABELS = ['factory'], overridable with FACTORY_ADMIT_LABELS. Installer summary, README, .github/factory/README.md and both workflow docs updated. npm test 116/116, node --check ok, init dry run exit 0. Not yet verified against a live Projects V2 board.",
       "updated_at": "2026-12-11T15:40:00.000Z"
+    },
+    {
+      "id": "T-046",
+      "title": "Commit the compiled action lock with the setup PR",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P2-2)",
+      "status": "done",
+      "why": "The setup commit staged only factory.md and factory.lock.yml, but `gh aw compile` also writes .github/aw/actions-lock.json; it stayed in the temp clone that is deleted, so the installed workflow's pinned actions were not reproducible from the target repo.",
+      "acceptance": "The setup commit stages every file `gh aw compile` wrote under .github (the action lock included) plus the installed extras.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "setupCommitPaths(extra) returns ['-A', '.github', ...extras] and stepWorkflows uses it for git add. Behavioural test runs a real `git init` in a temp dir, creates .github/aw/actions-lock.json + the workflow files and asserts all of them are staged. npm test 117/117, init dry run exit 0.",
+      "updated_at": "2026-12-11T15:55:00.000Z"
     }
   ],
   "last_checks": {

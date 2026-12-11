@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   prUrlFrom,
   openSetupPr,
@@ -16,6 +20,7 @@ import {
   installationIdFrom,
   resolveSecretInputs,
   initSummary,
+  setupCommitPaths,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -323,4 +328,28 @@ test('initSummary reports what was installed and what is still missing', () => {
   const dry = initSummary({ repo: 'o/r', boardUrl: 'b', branch: 'factory/setup', runnerLabel: 'r', namespace: 'ns', dry: true });
   assert.ok(dry.some((l) => /dry run: no PR/.test(l)));
   assert.ok(dry.some((l) => /nothing was changed/.test(l)));
+});
+
+test('the setup commit stages the compiled .github tree, including the action lock (regression: P2-2)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-add-'));
+  try {
+    const git = (...args) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+    assert.equal(git('init', '-q').status, 0);
+    mkdirSync(join(dir, '.github', 'aw'), { recursive: true });
+    mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
+    mkdirSync(join(dir, '.github', 'factory'), { recursive: true });
+    writeFileSync(join(dir, '.github', 'aw', 'actions-lock.json'), '{}\n');
+    writeFileSync(join(dir, '.github', 'workflows', 'factory.md'), 'x\n');
+    writeFileSync(join(dir, '.github', 'workflows', 'factory.lock.yml'), 'x\n');
+    writeFileSync(join(dir, '.github', 'factory', 'chat-session.mjs'), 'x\n');
+    const extra = [{ to: '.github/factory/chat-session.mjs' }];
+    assert.deepEqual(setupCommitPaths(extra), ['-A', '.github', '.github/factory/chat-session.mjs']);
+    assert.equal(git('add', ...setupCommitPaths(extra)).status, 0);
+    const staged = git('diff', '--cached', '--name-only').stdout;
+    for (const f of ['.github/aw/actions-lock.json', '.github/workflows/factory.md', '.github/workflows/factory.lock.yml', '.github/factory/chat-session.mjs']) {
+      assert.ok(staged.includes(f), `${f} must be staged`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
