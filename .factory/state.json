@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 51,
-  "last_cycle_at": "2026-12-11T18:19:04.368Z",
-  "last_task": "T-071",
+  "cycle": 52,
+  "last_cycle_at": "2026-12-11T18:30:39.238Z",
+  "last_task": "T-072",
   "backlog": [
     {
       "id": "T-001",
@@ -1124,13 +1124,14 @@
       "priority": "P2",
       "phase": 5,
       "source": "PR #61 (closed: fix already landed as T-022, test idea kept)",
-      "status": "open",
+      "status": "done",
       "why": "The controller main() path (board read -> claim decision -> dispatch plan) is only unit-tested piecewise. A subprocess test with a fake gh and a board payload, no FACTORY_STATUS hint, would catch reassignment/crash regressions end to end.",
       "acceptance": "A test spawns .github/factory/chat-session.mjs with GITHUB_REPOSITORY/FACTORY_NUMBER/PROJECT_URL set and a fake gh on PATH that answers the GraphQL board query, comments and run list; it asserts exit 0, no crash on stderr, and the expected decision. Proven red against a reintroduced const-reassignment.",
       "verify": [
         "npm test"
       ],
-      "updated_at": "2026-12-11T18:20:20.176Z"
+      "updated_at": "2026-12-11T18:30:39.237Z",
+      "notes": "test/helpers/fake-gh.js now answers the controller real calls (board GraphQL query, issue comments, pr list, run list, workflow run). test/chat-session-main.test.js spawns chat-session.mjs with GITHUB_REPOSITORY/FACTORY_NUMBER/PROJECT_URL and no FACTORY_STATUS hint: exit 0, no crash on stderr, decision act=true (run InProgress), claim not held, steerCount 1 and the steering input in the dispatch plan. Red proof: a mutated copy with the old const-status reassignment reports Assignment to constant variable and loses the decision; the mutation is asserted to apply. npm test 173/173. PR #120."
     }
   ],
   "last_checks": {

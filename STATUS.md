@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 57: T-071 scale set ships in the setup PR)
+Last updated: 2026-12-11 (cycle 58: T-072 controller integration test)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -147,6 +147,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   the empty-default regression. `npm test` 165/165 and the exact release dry-run step exits 0.
 - **T-070** ARC/DinD agent-job staging: on a real k3d ARC runner the agent job died twice before Pi CLI started. gh-aw v0.88.7 stages a Copilot CLI the runner image lacks (`cp ""` kills the job), and `start_cli_proxy.sh` bind-mounts the TLS/MCP-log dirs with the runner path as the source, which the DinD daemon resolves to an unwritable runner-root path (`failed to write CA cert: permission denied`). The template now seeds a Copilot stub only when no real CLI exists (a real one is untouched; the stub exits 127 if Copilot is ever really invoked) and, only on the DinD tcp endpoint, rewrites those two bind sources to the daemon-visible `/tmp/gh-aw` prefix, failing closed if the proxy script changes shape. Five behavioural tests execute the shipped scripts; the compiled scratch template places the stub before Copy Copilot and the TLS fix before Start MCP Gateway / Start CLI Proxy. `npm test` 170/170. Ported from PRs #68/#69.
 - **T-071** the ARC scale set is part of the install: `init` used to write `arc-scaleset.yaml` into whatever directory it was run from (polluting the installer's own source tree) while the target repo never got it. `stepWorkflows` now renders it with the same validation as `wtfactory arc`, ships it at the repo root in the setup PR, and lists it in the dry-run plan; `stepRunner` writes only when given an explicit `outDir`. The helm runbook says the file ships with the setup PR. Regression test: no cwd write, explicit `outDir` still writes, dry-run plan includes it. `npm test` 171/171. Ported from PR #63.
+- **T-072** (#120) the session controller's `main()` path is tested end to end: the hermetic fake `gh` now answers the Projects V2 board query, issue comments, `pr list`, `run list` and `workflow run`, and a subprocess test runs `chat-session.mjs` with `GITHUB_REPOSITORY`/`FACTORY_NUMBER`/`PROJECT_URL` but **no** `FACTORY_STATUS` hint, asserting exit 0, no crash on stderr, the `InProgress` decision, no held claim and the trusted steering input in the dispatch plan. A second test copies the controller with the old `const status` reassignment reintroduced (T-022) and asserts it reports `Assignment to constant variable` and loses the decision, so the test is proven red; the mutation is asserted to apply so a refactor fails loudly. `npm test` 173/173.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -1622,3 +1623,27 @@ writes the file only when given an explicit `outDir` (no more `process.cwd()` fa
 helm runbook says the file ships with the setup PR. New test: stepRunner writes nothing into the
 cwd, an explicit outDir still writes a valid file, and the dry-run plan lists it.
 Files: bin/wtfactory.js, lib/setup.js, lib/arc.js, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-072] Integration-test the session controller against a fake board
+Status: DONE (PR #120)
+Source: PR #61 (closed: fix already landed as T-022, test idea kept)
+Evidence:
+  $ npm test
+  ℹ tests 173 · pass 173 · fail 0   (exit 0)
+
+  $ node --test test/chat-session-main.test.js
+  ✔ main() reads the board, decides from it and plans the dispatch (no phase hint)
+  ✔ red proof: the const-status regression makes the same run crash
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: A subprocess test drives chat-session.mjs through board read -> claim decision ->
+dispatch plan with a fake gh, asserts exit 0, no crash on stderr and the expected decision, and is
+proven red against the reintroduced const reassignment.
+Fix: test/helpers/fake-gh.js answers the controller's real calls (board GraphQL query, issue
+comments, pr list, run list, workflow run). test/chat-session-main.test.js spawns the controller
+with GITHUB_REPOSITORY/FACTORY_NUMBER/PROJECT_URL and no FACTORY_STATUS hint and asserts the
+InProgress decision, no held claim, thread name and the steering workflow input; a second test
+mutates a copy back to `const status` and asserts the same run reports the crash and loses the
+decision. The mutation is asserted to apply so a refactor of that line fails loudly.
+Files: test/helpers/fake-gh.js, test/chat-session-main.test.js, STATUS.md, .factory/state.json
