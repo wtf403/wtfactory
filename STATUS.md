@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 30: T-043 shipped)
+Last updated: 2026-12-11 (cycle 31: T-044 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -41,7 +41,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-043** controller entry point hardened: the work-item number must be digits before it is
   used in an API path or dispatch input (`itemNumber()`), and the session step no longer exports
   `OPENAI_API_KEY` as an unread `AGENT_API_KEY`.
-- Release tags: v0.1.16 … v0.1.44.
+- **T-044** `repoExists()` distinguishes a real 404 from an auth/network failure: only "not found"
+  means "create the repository first", anything else is raised with the gh error text.
+- Release tags: v0.1.16 … v0.1.45.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -148,7 +150,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-043. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-044. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -967,3 +969,22 @@ Fix: `itemNumber()` trims and rejects anything but digits (empty stays empty); i
 path or dispatch input. `AGENT_API_KEY: ${{ secrets.OPENAI_API_KEY }}` is removed from the
 controller step in `factory-session.yml` (nothing read it).
 Files: .github/factory/chat-session.mjs, .github/workflows/factory-session.yml, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-044] Distinguish a missing repo from an auth/network failure
+Status: DONE
+Source: docs/research/github-layer.md (P2-3)
+Evidence:
+  $ npm test
+  ✔ repoExists distinguishes a missing repo from an auth/network failure (T-044)
+  ℹ tests 110 · pass 110 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init octo/nope --dry-run
+  ■  Repo not found: octo/nope
+  │  Create the repository first (or check the owner/name), then re-run.
+Acceptance: A 404 still means "create the repository first", while bad credentials or a network
+error are reported as such instead of hiding behind the same message.
+Fix: `repoExists()` runs `gh repo view` with captured stderr; only `not found`/`404`/`could not
+resolve` return false, anything else throws `Could not check <slug>: <gh error>` (caught by the
+CLI's top-level handler). The unused import in `lib/setup.js` is gone and the fake gh can script
+the error text.
+Files: lib/gh.js, lib/setup.js, test/gh.test.js, test/helpers/fake-gh.js, STATUS.md, .factory/state.json

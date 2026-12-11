@@ -124,6 +124,21 @@ test('authScopes reads X-OAuth-Scopes and a missing header is unknown, not empty
   assert.equal(authScopes(), null);
 });
 
+test('repoExists distinguishes a missing repo from an auth/network failure (T-044)', (t) => {
+  const fake = installFakeGh();
+  t.after(() => fake.restore());
+
+  assert.equal(repoExists('o/r'), true);
+
+  // A real 404 is the only case that means "create the repository first".
+  fake.setConfig({ repoViewFail: true, repoViewError: 'HTTP 404: Not Found (repository)' });
+  assert.equal(repoExists('o/r'), false);
+
+  // Bad credentials, a timeout or a network error must not masquerade as 404.
+  fake.setConfig({ repoViewFail: true, repoViewError: 'HTTP 401: Bad credentials (gh auth login)' });
+  assert.throws(() => repoExists('o/r'), /Could not check o\/r: HTTP 401/);
+});
+
 // A hung gh (unresponsive GitHub, credential prompt on a non-TTY) must be
 // killed at the deadline and surface a readable error, not block forever.
 function withFakeGhScript(script, fn) {
