@@ -8,14 +8,10 @@
     "contents": "write",
     "issues": "write",
     "pull_requests": "write",
-    "actions": "write",
+    "actions": "read",
     "checks": "read",
-    "secrets": "write",
-    "variables": "write",
-    "environments": "write",
     "organization_projects": "write",
     "repository_projects": "write",
-    "members": "read",
     "metadata": "read"
   },
   "default_events": [
