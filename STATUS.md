@@ -9,7 +9,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   untracked `.factory/`, `.github/workflows/pages.yml`, `FACTORY_GOAL.md`, `STATUS.md`,
   `ai-software-factory/`, `docs/`, `scripts/`, `storybook/`, `www/`.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test "test/**/*.test.js"`, 25 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 25 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, and the ARC scale-set rendering, plus the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
@@ -342,6 +342,9 @@ Note: the new have() test caught a real edge case on first run:
   ✖ have() finds real executables and rejects missing ones (regression: I-1)
     AssertionError: true !== false
 `have('')` resolved to the first PATH directory; fixed in lib/gh.js (empty command returns false).
+CI on Node 20 also showed that `node --test "test/**/*.test.js"` is not portable (Node 20 does not
+expand the glob: `Could not find .../test/**/*.test.js`), and Node 26 no longer expands a directory
+argument, so the script uses shell expansion: `node --test test/*.test.js`.
 Files: test/*.test.js, lib/gh.js, package.json, STATUS.md, .factory/state.json
 
 ### [T-006] Make the App-creation path real for npx users
