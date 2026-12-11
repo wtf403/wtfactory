@@ -146,6 +146,9 @@ test('preflight lists every missing tool, and nothing when the toolchain is read
   const missing = preflight();
   assert.ok(missing.includes('gh auth login'));
   assert.ok(missing.includes('gh extension install github/gh-aw'));
+
+  // board / dry runs do not use gh aw: do not block on it (regression: I-10).
+  assert.ok(!preflight({ aw: false }).includes('gh extension install github/gh-aw'));
 });
 
 test('renderFactory fills every template token', () => {
