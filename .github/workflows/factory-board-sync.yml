@@ -1,0 +1,64 @@
+name: factory board sync
+# Delivery events -> board Status transitions.
+# The session controller decides what to run; this workflow only records the
+# outcome (Test -> Review -> Completed) and the CI Status of a pull request.
+# Installed by wtfactory next to factory-session.yml.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  issues:
+    types: [closed]
+  workflow_run:
+    # workflow_run needs an explicit upstream list (GitHub rejects the whole
+    # workflow at startup otherwise). Release carries the PR check suite;
+    # the factory AW is the agent run itself.
+    workflows: ["Release", "Autonomous development process"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: factory-board-sync-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # The board is Projects V2, which GITHUB_TOKEN cannot read. The factory App
+      # already has organization_projects/repository_projects write (its manifest),
+      # so an installation token minted from APP_ID + APP_PRIVATE_KEY can drive the
+      # board; GH_AW_GITHUB_TOKEN (a PAT) stays as the fallback. The mint is allowed
+      # to fail so the preflight can name both options instead of dying earlier.
+      - name: mint an App token for the board
+        id: app-token
+        if: ${{ vars.APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - name: "preflight (fail closed: the board needs a Projects-capable token)"
+        env:
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::No Projects-capable token: the board is Projects V2 and GITHUB_TOKEN cannot read it. Set APP_ID + APP_PRIVATE_KEY (the factory App) or GH_AW_GITHUB_TOKEN (a PAT with project scope), then re-run."
+            exit 1
+          fi
+          if [ -z "$PROJECT_URL" ]; then
+            echo "::error::PROJECT_URL repository variable is required (the board URL the board sync writes to)."
+            exit 1
+          fi
+      - name: move the work item forward
+        env:
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token }}
+        run: node .github/factory/board-sync.mjs

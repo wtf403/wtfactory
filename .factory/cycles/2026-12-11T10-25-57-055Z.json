@@ -1,0 +1,34 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 10,
+    "dirty": [
+      "M bin/wtfactory.js",
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/",
+      "?? scripts/",
+      "?? storybook/",
+      "?? www/"
+    ]
+  },
+  "checks": null,
+  "next": {
+    "id": "T-003",
+    "title": "Fix have() portability (Linux dead on arrival)",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/installer-flow.md (I-1), github-layer.md",
+    "status": "open",
+    "why": "lib/gh.js:3-6 runs the shell builtin `command` as an executable; on Linux every preflight reports gh missing, so init/board/doctor cannot run.",
+    "acceptance": "have() works on Linux and macOS without relying on /usr/bin/command; a check for an existing binary returns true and a missing one false on both.",
+    "verify": [
+      "node --check lib/gh.js",
+      "node -e \"import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))\""
+    ]
+  }
+}

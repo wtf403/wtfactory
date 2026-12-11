@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Create wtfactory App</title></head>
+<body>
+<h1>Create the wtfactory GitHub App</h1>
+<p>Logged in as the App owner, click the button. Then copy the manifest code GitHub shows and run:</p>
+<pre>npx wtfactory init OWNER/REPO --manifest-code &lt;code&gt;</pre>
+<form action="https://github.com/settings/apps/new?state=wtfactory-init" method="post">
+  <input type="hidden" name="manifest" id="manifest">
+  <button type="submit">Create GitHub App from manifest</button>
+</form>
+<p>For an organization: change the form action to
+<code>https://github.com/organizations/ORG/settings/apps/new</code>.</p>
+<!-- Inlined so the page works from file:// (a browser blocks cross-origin
+     reads of sibling files there). Kept in sync with app-manifest.json by
+     test/app.test.js. -->
+<script type="application/json" id="app-manifest">
+{
+  "name": "wtfactory",
+  "url": "https://github.com/wtf403/wtfactory",
+  "description": "Factory installer: Projects board + Agentic Workflows + ARC runner for any repo.",
+  "public": false,
+  "hook_attributes": {
+    "url": "",
+    "active": false
+  },
+  "default_permissions": {
+    "contents": "write",
+    "issues": "write",
+    "pull_requests": "write",
+    "actions": "read",
+    "checks": "read",
+    "organization_projects": "write",
+    "repository_projects": "write",
+    "metadata": "read"
+  },
+  "default_events": [
+    "installation",
+    "installation_repositories",
+    "issues",
+    "issue_comment",
+    "pull_request",
+    "pull_request_review",
+    "label",
+    "workflow_run",
+    "workflow_dispatch"
+  ]
+}
+</script>
+<script>
+  document.getElementById('manifest').value =
+    document.getElementById('app-manifest').textContent.trim();
+</script>
+</body>
+</html>

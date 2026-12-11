@@ -1,13 +1,13 @@
 {
   "name": "wtfactory",
-  "version": "0.1.4",
-  "description": "Repository agent setup with a shared GitHub App token broker",
+  "version": "0.1.92",
+  "description": "One-command installer: GitHub App + Projects board + Agentic Workflows + ARC runner for any repo",
   "type": "module",
   "bin": {
     "wtfactory": "bin/wtfactory.js"
   },
   "scripts": {
-    "test": "node --test test/*.test.js && npm --prefix broker test"
+    "test": "node --check bin/wtfactory.js && node --check lib/gh.js && node --check lib/board.js && node --check lib/app.js && node --check lib/arc.js && node --check lib/setup.js && node --check .github/factory/chat-session.mjs && node --check .github/factory/board-sync.mjs && node --check .github/factory/verifier.mjs && node --test test/*.test.js && npm --prefix broker test"
   },
   "dependencies": {
     "@clack/prompts": "^0.9.1",
@@ -21,6 +21,13 @@
     "bin/**/*",
     "lib/**/*",
     "templates/**/*",
+    ".github/factory/chat-session.mjs",
+    ".github/factory/board-sync.mjs",
+    ".github/factory/verifier.mjs",
+    ".github/factory/README.md",
+    ".github/workflows/factory-session.yml",
+    ".github/workflows/factory-board-sync.yml",
+    ".github/workflows/factory-verify.yml",
     "README.md"
   ],
   "repository": {

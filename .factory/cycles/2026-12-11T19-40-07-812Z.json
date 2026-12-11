@@ -1,0 +1,50 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "bdde92c",
+    "dirtyCount": 3,
+    "dirty": [
+      "M .factory/state.json",
+      " M test/helpers/fake-install-gh.js",
+      " M test/init-e2e.test.js"
+    ]
+  },
+  "checks": [
+    {
+      "id": "syntax",
+      "title": "node --check (bin + lib)",
+      "ok": true,
+      "cmd": "node --check bin/wtfactory.js lib/*.js",
+      "detail": "OK  bin/wtfactory.js\nOK  lib/app.js\nOK  lib/arc.js\nOK  lib/args.js\nOK  lib/board.js\nOK  lib/gh.js\nOK  lib/setup.js\nOK  lib/statuses.js"
+    },
+    {
+      "id": "npm-test",
+      "title": "npm test",
+      "ok": true,
+      "cmd": "npm test",
+      "detail": "OK"
+    },
+    {
+      "id": "version",
+      "title": "CLI version matches package.json",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js --version && node -p \"require('./package.json').version\"",
+      "detail": "cli=0.1.87 package=0.1.87"
+    },
+    {
+      "id": "dry-run",
+      "title": "installer dry run (init wtf403/wtfactory --dry-run)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+      "detail": "OK (exit 0)"
+    },
+    {
+      "id": "doctor",
+      "title": "toolchain doctor (environment-dependent, informational)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js doctor",
+      "detail": "  gh auth: ok\n  gh aw: ok\n  git: ok\n  kubectl: not found (needed for the ARC runner install)\n  helm: not found (needed for the ARC runner install)\n│\n└  All good"
+    }
+  ],
+  "next": null
+}

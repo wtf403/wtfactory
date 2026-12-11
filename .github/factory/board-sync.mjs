@@ -1,0 +1,456 @@
+#!/usr/bin/env node
+/**
+ * factory board sync
+ *
+ * Delivery events -> board Status transitions.
+ *
+ * The session controller decides *whether* to run a session; this script only
+ * records the outcome of a delivery on the board, so an item does not sit in
+ * `Review` forever after it merged:
+ *
+ *   pull request opened / reopened / updated -> Test
+ *   pull request ready for review           -> Review
+ *   pull request merged, or issue closed     -> Completed
+ *   a check run on a pull request           -> CI Status (Status untouched)
+ *
+ * The sync only moves forward, and it never overwrites a human decision: an
+ * item labeled `blocked` or parked in `Analytics` (triage) is left alone, an
+ * unknown Status is not guessed at, and `Completed` is terminal.
+ *
+ * Input is the standard GitHub event payload ($GITHUB_EVENT_PATH); no event
+ * field is passed as an env var, so a multi-line PR body cannot break a run.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+
+export const STATUSES = ['TODO', 'Analytics', 'InProgress', 'Test', 'Review', 'Completed'];
+export const STATUS_RANK = Object.fromEntries(STATUSES.map((s, i) => [s, i]));
+/** Statuses a human sets deliberately; the sync never overwrites them. */
+export const HUMAN_STATUSES = ['Analytics'];
+export const CLOSING_KEYWORDS = ['close', 'closes', 'closed', 'fix', 'fixes', 'fixed', 'resolve', 'resolves', 'resolved'];
+
+/**
+ * Canonical board Status for a raw value (the board is human-edited, so
+ * `in progress`, `In Progress` and `INPROGRESS` all mean `InProgress`).
+ * An unrecognized value is returned trimmed, never coerced.
+ */
+export function normalizeStatus(value) {
+  const raw = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  const key = raw.toLowerCase().replace(/[\s_-]+/g, '');
+  return STATUSES.find((s) => s.toLowerCase() === key) || raw;
+}
+
+/** The Status a delivery event implies, or null when it implies none. */
+export function targetStatus({ event, action, merged } = {}) {
+  if (event === 'issues' && action === 'closed') return 'Completed';
+  if (event !== 'pull_request') return null;
+  if (action === 'closed') return merged ? 'Completed' : null;
+  if (action === 'ready_for_review') return 'Review';
+  if (action === 'opened' || action === 'reopened' || action === 'synchronize') return 'Test';
+  return null;
+}
+
+/**
+ * CI Status value for a check-run conclusion (null: leave the field alone).
+ * The values are the board's `CI Status` options (lib/board.js), not free text:
+ * the field is a single select, so a value outside the option list cannot be
+ * written at all.
+ */
+export function ciStatus(conclusion) {
+  if (conclusion === 'success') return 'passed';
+  if (conclusion === 'failure' || conclusion === 'timed_out' || conclusion === 'startup_failure') return 'failed';
+  return null;
+}
+
+/** Merge-risk grades; the board's `Merge Risk` options (lib/board.js). */
+export const MERGE_RISKS = ['Low', 'Medium', 'High'];
+
+/**
+ * Merge-risk grade from a pull request body ("Merge risk: High",
+ * "**Merge-Risk Score:** medium"). Only a labeled line counts: prose that
+ * merely mentions risk is not a grade. Returns null when unlabeled/unknown.
+ */
+export function mergeRiskFrom(body) {
+  const m = /^[\s>*_~-]*merge[\s_-]*risk(?:\s*score)?[\s*_~]*[:=-][\s*_~]*[*_~]*\s*(low|medium|high)\b/im.exec(String(body || ''));
+  if (!m) return null;
+  const v = m[1].toLowerCase();
+  return MERGE_RISKS.find((r) => r.toLowerCase() === v) || null;
+}
+
+/**
+ * Repository policy (`.github/factory-policy.yml`): the auto-approval
+ * boundaries for delivery pull requests. The defaults are autonomy-first (a
+ * dark factory merges everything it can verify); a repo tightens them.
+ *
+ *   auto_approve:
+ *     max_merge_risk: Medium     # Low | Medium | High
+ *     max_changed_lines: 400
+ *   protected_paths:             # always human review
+ *     - lib/auth/
+ *     - database/migrations/
+ */
+export const DEFAULT_POLICY = { maxMergeRisk: 'High', maxChangedLines: 1500, protectedPaths: [] };
+
+const RISK_RANK = { Low: 0, Medium: 1, High: 2 };
+
+function unquote(value) {
+  const v = String(value ?? '').trim();
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) return v.slice(1, -1);
+  return v;
+}
+
+/**
+ * Parse the small YAML subset the policy uses (one nested map, string lists).
+ * Unknown keys are ignored and a malformed value keeps the default: a policy
+ * file can only ever tighten what is understood, never widen it silently.
+ */
+export function parsePolicy(text) {
+  const out = { ...DEFAULT_POLICY, protectedPaths: [] };
+  let section = '';
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/(^|\s)#.*$/, '').trimEnd();
+    if (!line.trim()) continue;
+    const item = /^\s*-\s*(.+)$/.exec(line);
+    if (item) {
+      if (section === 'protected_paths') out.protectedPaths.push(unquote(item[1]));
+      continue;
+    }
+    const kv = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const [, indent, key, restRaw] = kv;
+    const keyNorm = key.toLowerCase().replace(/-/g, '_');
+    const rest = unquote(restRaw);
+    if (!rest) { section = indent === '' ? keyNorm : section; continue; }
+    section = '';
+    if (keyNorm === 'max_merge_risk') {
+      out.maxMergeRisk = MERGE_RISKS.find((r) => r.toLowerCase() === rest.toLowerCase()) || out.maxMergeRisk;
+    } else if (keyNorm === 'max_changed_lines') {
+      const n = Number(rest);
+      if (Number.isFinite(n) && n >= 0) out.maxChangedLines = n;
+    }
+  }
+  return out;
+}
+
+/** Load the policy from a repo root, or the defaults when the file is absent. */
+export function loadPolicy(root = '.') {
+  const path = `${String(root).replace(/\/$/, '')}/.github/factory-policy.yml`;
+  return existsSync(path) ? parsePolicy(readFileSync(path, 'utf8')) : { ...DEFAULT_POLICY, protectedPaths: [] };
+}
+
+/** Does a changed file match a protected path (exact, directory prefix, or glob)? */
+export function matchesPath(file, pattern) {
+  const f = String(file || '').replace(/^\.\//, '');
+  const p = String(pattern || '').replace(/^\.\//, '');
+  if (!f || !p) return false;
+  if (p.endsWith('/')) return f.startsWith(p) || f === p.slice(0, -1);
+  if (!p.includes('*')) return f === p || f.startsWith(`${p}/`);
+  const re = new RegExp(`^${p
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '\u0000')
+    .replace(/\*\*/g, '\u0001')
+    .replace(/\*/g, '\u0002')
+    .replace(/\u0000/g, '(?:.*/)?')
+    .replace(/\u0001/g, '.*')
+    .replace(/\u0002/g, '[^/]*')}$`);
+  return re.test(f);
+}
+
+/**
+ * Whether a delivery pull request falls outside the auto-approval boundaries.
+ * `filesError` fails closed: if the changed files cannot be read, a protected
+ * path cannot be ruled out, so the PR is not moved to Test.
+ */
+export function policyReview({ policy = DEFAULT_POLICY, changedLines = 0, files = [], mergeRisk, filesError } = {}) {
+  const reasons = [];
+  if (mergeRisk && RISK_RANK[mergeRisk] > RISK_RANK[policy.maxMergeRisk]) {
+    reasons.push(`merge risk ${mergeRisk} exceeds ${policy.maxMergeRisk}`);
+  }
+  if (policy.maxChangedLines && changedLines > policy.maxChangedLines) {
+    reasons.push(`${changedLines} changed lines exceeds ${policy.maxChangedLines}`);
+  }
+  const hit = new Set();
+  for (const file of files) {
+    for (const pattern of policy.protectedPaths) {
+      if (matchesPath(file, pattern) && !hit.has(file)) { hit.add(file); reasons.push(`protected path ${file}`); }
+    }
+  }
+  if (filesError) reasons.push(`changed files could not be read: ${filesError}`);
+  return { required: reasons.length > 0, reasons };
+}
+
+/** Changed file names of a pull request, one per line. */
+export function listChangedFiles(repo, number, run = ghText) {
+  const out = run(['api', `repos/${repo}/pulls/${number}/files`, '--paginate', '--jq', '.[].filename']);
+  return String(out || '').split('\n').map((s) => s.trim()).filter(Boolean);
+}
+
+/** Issue numbers a pull request claims to close ("Closes #12", "Fixes: #7"). */
+export function linkedNumbers({ title = '', body = '' } = {}) {
+  const text = `${title}\n${body}`;
+  const re = new RegExp(`\\b(?:${CLOSING_KEYWORDS.join('|')})\\b:?\\s+#([0-9]+)`, 'gi');
+  const out = [];
+  for (const m of text.matchAll(re)) out.push(Number(m[1]));
+  return [...new Set(out)];
+}
+
+/** Pull request number embedded in a PR URL, or null. */
+export function prNumberFromUrl(url) {
+  const m = /\/pull\/([0-9]+)/.exec(String(url || ''));
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The board item a pull request belongs to, in order of trust:
+ *   1. the `PR` telemetry the controller wrote on dispatch (exact PR match),
+ *   2. an issue the PR body/title says it closes,
+ *   3. the item whose number equals the PR number (PRs tracked as items).
+ */
+export function prItemNumber(items = [], { prNumber, title, body } = {}) {
+  const n = Number(prNumber) || null;
+  if (n) {
+    const byTelemetry = items.find((i) => prNumberFromUrl(i.pr) === n);
+    if (byTelemetry) return byTelemetry.number;
+  }
+  for (const linked of linkedNumbers({ title, body })) {
+    const hit = items.find((i) => i.number === linked);
+    if (hit) return hit.number;
+  }
+  if (n) {
+    const same = items.find((i) => i.number === n);
+    if (same) return same.number;
+  }
+  return null;
+}
+
+/**
+ * The field updates one event implies for one board item, plus the reasons a
+ * move was refused (logged, never silent). A pull request outside the
+ * repository policy's auto-approval boundaries goes to `Review` instead of
+ * `Test`, with the reason recorded in `Blocker Reason`.
+ */
+export function planSync({ item, event, action, merged, conclusion, runEvent, mergeRisk, policy, files = [], changedLines = 0, filesError } = {}) {
+  const current = normalizeStatus(item?.status || '');
+  const blocked = Boolean(item?.blocked);
+  const updates = [];
+  const notes = [];
+
+  // CI Status belongs to check runs that ran for a pull request.
+  if (event === 'workflow_run' && (!runEvent || runEvent === 'pull_request')) {
+    const next = ciStatus(conclusion);
+    if (next && next !== item?.ciStatus) updates.push({ field: 'CI Status', value: next });
+  }
+
+  // Merge Risk is the grade the delivery prompt put in the PR body: only a
+  // pull-request event carries one, and an unchanged grade is not rewritten.
+  if (event === 'pull_request' && mergeRisk && item?.mergeRisk !== mergeRisk) {
+    updates.push({ field: 'Merge Risk', value: mergeRisk });
+  }
+
+  let target = targetStatus({ event, action, merged });
+  if (event === 'pull_request' && target === 'Test') {
+    const review = policyReview({ policy, changedLines, files, mergeRisk, filesError });
+    if (review.required) {
+      target = 'Review';
+      const reason = `policy: human review required (${review.reasons.join('; ')})`;
+      notes.push(reason);
+      if (current !== 'Completed' && item?.blockerReason !== reason) updates.push({ field: 'Blocker Reason', value: reason });
+    } else if (current !== 'Completed' && String(item?.blockerReason || '').startsWith('policy:')) {
+      updates.push({ field: 'Blocker Reason', value: '' });
+    }
+  }
+
+  if (target) {
+    const curRank = STATUS_RANK[current];
+    if (blocked) notes.push(`labeled blocked: keeping ${current || 'unset'}`);
+    else if (current === 'Completed') notes.push('Completed is terminal');
+    else if (HUMAN_STATUSES.includes(current)) notes.push(`human triage status ${current}: not overwritten`);
+    else if (current && curRank === undefined) notes.push(`unknown status ${current}: not overwritten`);
+    else if (current && STATUS_RANK[target] <= curRank) notes.push(`no backward move: ${current} -> ${target}`);
+    else updates.push({ field: 'Status', value: target });
+  }
+  return { updates, notes };
+}
+
+/** Everything the script needs from a GitHub event payload. */
+export function eventInfo(payload = {}, eventName = '') {
+  const event = eventName || payload.event_name || '';
+  const action = String(payload.action || '');
+  const pr = payload.pull_request || {};
+  const issue = payload.issue || {};
+  const run = payload.workflow_run || {};
+  const runPr = Array.isArray(run.pull_requests) && run.pull_requests[0] ? run.pull_requests[0] : {};
+  return {
+    event,
+    action,
+    merged: Boolean(pr.merged),
+    conclusion: run.conclusion || '',
+    runEvent: run.event || '',
+    prNumber: Number(pr.number || runPr.number) || null,
+    prUrl: pr.html_url || (runPr.url ? String(runPr.url).replace(/\/pulls\/([0-9]+)$/, '/pull/$1') : ''),
+    title: pr.title || '',
+    body: pr.body || '',
+    mergeRisk: mergeRiskFrom(pr.body),
+    changedLines: (Number(pr.additions) || 0) + (Number(pr.deletions) || 0),
+    changedFiles: Number(pr.changed_files) || 0,
+    issueNumber: Number(issue.number) || null,
+  };
+}
+
+/** Parse a Projects V2 URL into the GraphQL coordinates needed to read it. */
+export function parseProjectUrl(url) {
+  const m = /github\.com\/(?:orgs\/([^/]+)|users\/([^/]+))\/projects\/([0-9]+)/.exec(String(url || ''));
+  if (!m) return null;
+  return { kind: m[1] ? 'organization' : 'user', owner: m[1] || m[2], number: Number(m[3]) };
+}
+
+/**
+ * GraphQL document that reads the project id, each field with its single-select
+ * option ids (a Status write needs the option id, not the option name) and every
+ * item's Status, labels, PR and CI Status.
+ */
+export function boardQuery(kind) {
+  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name} ... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100){nodes{id content{... on Issue{number labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+}
+
+const CONN = (payload) => payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
+
+/**
+ * The board in one pass: project id, fields by name ({ id, options }), and every
+ * item ({ id, number, status, blocked, pr, ciStatus }).
+ */
+export function parseBoard(payload) {
+  const conn = CONN(payload);
+  const fields = {};
+  for (const f of conn?.fields?.nodes || []) {
+    if (!f || !f.name || !f.id) continue;
+    const options = {};
+    for (const o of f.options || []) if (o && o.name && o.id) options[normalizeStatus(o.name)] = o.id;
+    fields[f.name] = { id: f.id, options };
+  }
+  const items = [];
+  for (const node of conn?.items?.nodes || []) {
+    const number = node?.content?.number;
+    if (number === undefined || number === null) continue;
+    const item = { id: node.id || null, number: Number(number), status: null, blocked: false, pr: null, ciStatus: null, mergeRisk: null, blockerReason: null };
+    const labels = (node.content.labels?.nodes || []).map((l) => String(l?.name || '').toLowerCase());
+    item.blocked = labels.includes('blocked');
+    for (const fv of node.fieldValues?.nodes || []) {
+      const name = fv && fv.field && fv.field.name;
+      if (!name) continue;
+      const value = fv.name ?? fv.text ?? null;
+      if (name === 'Status') item.status = normalizeStatus(value);
+      else if (name === 'PR') item.pr = value;
+      else if (name === 'CI Status') item.ciStatus = value;
+      else if (name === 'Merge Risk') item.mergeRisk = value;
+      else if (name === 'Blocker Reason') item.blockerReason = value;
+    }
+    items.push(item);
+  }
+  return { projectId: conn?.id || null, fields, items };
+}
+
+/** GraphQL mutation argv for a single-select field write (needs the option id). */
+export function singleSelectArgs({ projectId, itemId, fieldId, optionId }) {
+  const query = 'mutation($p:ID!,$i:ID!,$f:ID!,$v:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$v}}){projectV2ItemFieldValue{__typename}}}';
+  return ['api', 'graphql', '-f', `query=${query}`, '-f', `p=${projectId}`, '-f', `i=${itemId}`, '-f', `f=${fieldId}`, '-f', `v=${optionId}`];
+}
+
+/** GraphQL mutation argv for a text field write. */
+export function textArgs({ projectId, itemId, fieldId, value }) {
+  const query = 'mutation($p:ID!,$i:ID!,$f:ID!,$v:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{text:$v}}){projectV2ItemFieldValue{__typename}}}';
+  return ['api', 'graphql', '-f', `query=${query}`, '-f', `p=${projectId}`, '-f', `i=${itemId}`, '-f', `f=${fieldId}`, '-f', `v=${value}`];
+}
+
+/**
+ * Apply one delivery event to the board. Returns the fields written and the
+ * moves refused. A GraphQL error throws: unlike dispatch telemetry this is the
+ * whole job of the run, so a failure must be visible in the workflow.
+ */
+export function syncBoard({ projectUrl, info, policy, run = ghJson, log = (m) => console.log(m) }) {
+  const coords = parseProjectUrl(projectUrl);
+  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+  const payload = run([
+    'api', 'graphql',
+    '-f', `query=${boardQuery(coords.kind)}`,
+    '-f', `owner=${coords.owner}`,
+    '-F', `num=${coords.number}`,
+  ]);
+  if (payload && payload.errors && payload.errors.length) {
+    throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+  }
+  const board = parseBoard(payload);
+  if (!board.projectId) throw new Error('project not found on the board');
+
+  const number = info.event === 'issues' ? info.issueNumber : prItemNumber(board.items, info);
+  if (!number) {
+    log(`no board item for ${info.event}${info.prNumber ? ` #${info.prNumber}` : ''}: nothing to sync`);
+    return { number: null, written: [], notes: [] };
+  }
+  const item = board.items.find((i) => i.number === number);
+  if (!item || !item.id) {
+    log(`issue #${number} is not on the board: nothing to sync`);
+    return { number, written: [], notes: [] };
+  }
+
+  const { updates, notes } = planSync({ item, ...info, policy });
+  for (const note of notes) log(`#${number}: ${note}`);
+  const written = [];
+  for (const update of updates) {
+    const field = board.fields[update.field];
+    if (!field) { log(`#${number}: board has no ${update.field} field; skipping`); continue; }
+    let args;
+    if (update.field === 'Status' || update.field === 'CI Status' || update.field === 'Merge Risk') {
+      const optionId = field.options[normalizeStatus(update.value)];
+      if (!optionId) { log(`#${number}: ${update.field} has no ${update.value} option; skipping`); continue; }
+      args = singleSelectArgs({ projectId: board.projectId, itemId: item.id, fieldId: field.id, optionId });
+    } else {
+      args = textArgs({ projectId: board.projectId, itemId: item.id, fieldId: field.id, value: update.value });
+    }
+    const r = run(args);
+    if (r && r.errors && r.errors.length) throw new Error(r.errors.map((e) => e.message || String(e)).join('; '));
+    written.push(`${update.field}=${update.value}`);
+  }
+  log(`#${number}: ${written.length ? written.join(', ') : 'no change'}`);
+  return { number, written, notes };
+}
+
+export function ghJson(args) {
+  const r = spawnSync('gh', args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'gh failed').trim().slice(0, 2000));
+  return JSON.parse(r.stdout || 'null');
+}
+
+/** gh with plain-text output (file lists, names). */
+export function ghText(args) {
+  const r = spawnSync('gh', args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'gh failed').trim().slice(0, 2000));
+  return r.stdout || '';
+}
+
+function main() {
+  const env = process.env;
+  const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
+  if (!projectUrl) throw new Error('PROJECT_URL is required');
+  const eventPath = env.GITHUB_EVENT_PATH || '';
+  if (!eventPath) throw new Error('GITHUB_EVENT_PATH is required (run this from a GitHub workflow)');
+  const payload = JSON.parse(readFileSync(eventPath, 'utf8'));
+  const info = eventInfo(payload, env.GITHUB_EVENT_NAME || '');
+  const policy = loadPolicy('.');
+  // The changed file list is only needed when a protected path is configured;
+  // if it cannot be read the policy review fails closed instead of guessing.
+  if (policy.protectedPaths.length && info.event === 'pull_request' && info.prNumber && env.GITHUB_REPOSITORY) {
+    try {
+      info.files = listChangedFiles(env.GITHUB_REPOSITORY, info.prNumber);
+    } catch (e) {
+      info.filesError = e.message;
+    }
+  }
+  syncBoard({ projectUrl, info, policy });
+}
+
+const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+if (invokedDirectly) {
+  try { main(); } catch (e) { console.error(e.message); process.exit(1); }
+}

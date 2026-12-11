@@ -1,0 +1,47 @@
+name: factory verify
+# Independent verification of a pull request before it can reach Review.
+# The agent that wrote the PR also wrote its tests, so this job runs the test
+# suite as it existed on the base commit against the PR head (the hidden
+# oracle), in a clean worktree. A red check is the gate; the job also posts one
+# sticky verdict comment on the PR. Installed by wtfactory next to
+# factory-session.yml.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: pull request number
+        required: true
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+concurrency:
+  group: factory-verify-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          # The oracle needs the base commit to restore the old test tree.
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          fetch-depth: 0
+          ref: refs/pull/${{ inputs.pr }}/merge
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: independent verification (hidden test oracle)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+        run: node .github/factory/verifier.mjs

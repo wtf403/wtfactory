@@ -1,0 +1,36 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 14,
+    "dirty": [
+      "M bin/wtfactory.js",
+      " M lib/gh.js",
+      " M lib/setup.js",
+      " M package.json",
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/",
+      "?? scripts/",
+      "?? storybook/"
+    ]
+  },
+  "checks": null,
+  "next": {
+    "id": "T-007",
+    "title": "Fix ARC scale-set registration blockers",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/arc-runner.md (A1-A3)",
+    "status": "open",
+    "why": "Default runner group is the scale-set name (usually nonexistent), arc-github-secret is never created, and the workflow label can drift from the scale-set name.",
+    "acceptance": "Generated arc-scaleset.yaml uses a real runner group default, pins runnerScaleSetName to the workflow label, and either creates or clearly documents the GitHub secret step.",
+    "verify": [
+      "node --check lib/arc.js",
+      "node -e \"import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o' }).split('\\n').filter(l => /runnerGroup|runnerScaleSetName|githubConfigSecret/.test(l)).join('\\n')))\""
+    ]
+  }
+}

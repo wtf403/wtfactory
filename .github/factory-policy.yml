@@ -1,0 +1,16 @@
+# factory-policy.yml — auto-approval boundaries for the factory board sync.
+#
+# This repository runs as a dark factory: everything the checks can verify is
+# merged without a human. The mechanism still exists for tighter repos; see
+# templates/factory-policy.yml for the documented default.
+#
+# board-sync.mjs moves a pull request outside these boundaries to Review (not
+# Test) and records the reason in the Blocker Reason field.
+
+version: 1
+
+auto_approve:
+  max_merge_risk: High          # Low | Medium | High
+  max_changed_lines: 1500
+
+protected_paths: []

@@ -1,0 +1,70 @@
+{
+  "git": {
+    "branch": "factory/t010",
+    "head": "754c18c",
+    "dirtyCount": 10,
+    "dirty": [
+      "M .factory/state.json",
+      " M README.md",
+      " M STATUS.md",
+      " M bin/wtfactory.js",
+      " M lib/setup.js",
+      " M test/setup.test.js",
+      "?? .github/workflows/pages.yml",
+      "?? ai-software-factory/",
+      "?? storybook/",
+      "?? www/"
+    ]
+  },
+  "checks": [
+    {
+      "id": "syntax",
+      "title": "node --check (bin + lib)",
+      "ok": true,
+      "cmd": "node --check bin/wtfactory.js lib/*.js",
+      "detail": "OK  bin/wtfactory.js\nOK  lib/app.js\nOK  lib/arc.js\nOK  lib/board.js\nOK  lib/gh.js\nOK  lib/setup.js"
+    },
+    {
+      "id": "npm-test",
+      "title": "npm test",
+      "ok": true,
+      "cmd": "npm test",
+      "detail": "OK"
+    },
+    {
+      "id": "version",
+      "title": "CLI version matches package.json",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js --version && node -p \"require('./package.json').version\"",
+      "detail": "cli=0.1.7 package=0.1.7"
+    },
+    {
+      "id": "dry-run",
+      "title": "installer dry run (init wtf403/wtfactory --dry-run)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+      "detail": "OK (exit 0)"
+    },
+    {
+      "id": "doctor",
+      "title": "toolchain doctor (environment-dependent, informational)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js doctor",
+      "detail": "  node: v26.7.0\n  gh: ok\n  gh auth: ok\n  gh aw: ok\n  git: ok\n│\n└  All good"
+    }
+  ],
+  "next": {
+    "id": "T-011",
+    "title": "Harden template workflow (fail-closed, least privilege)",
+    "priority": "P1",
+    "phase": 5,
+    "source": "docs/research/installer-flow.md, github-layer.md",
+    "status": "open",
+    "why": "templates/factory.md is broad/fail-open: bash [\"*\"], a huge egress allowlist, ignore-if-missing: true, no concurrency guard.",
+    "acceptance": "Template uses least-privilege bash/egress allowlists, fails closed when credentials are missing, and has a concurrency guard; changes are documented.",
+    "verify": [
+      "node --check lib/setup.js",
+      "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
+    ]
+  }
+}

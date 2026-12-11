@@ -1,27 +1,43 @@
 # wtfactory
 
-Run `npx wtfactory` from a GitHub repository. The wizard detects the target repository, asks for a preconfigured Pi harness or a user-owned supported agent runtime, collects the endpoint/model and a masked provider key, validates workflow compilation, creates or reuses and links a Projects board, and creates or updates one `factory/setup` PR. Review and merge the PR before dispatching an issue. Factory's source repository cannot be installed.
+One-command installer: GitHub App + Projects board + Agentic Workflows + ARC runner, for any repo.
 
-For automation, set `FACTORY_REPO`, `AGENT_MODE=harness|own`, `AGENT_PROFILE=pi|codex|claude|gemini`, `AGENT_MODEL`, optional `AGENT_BASE_URL`, and `AGENT_API_KEY`. `harness` currently supports Pi with an OpenAI-compatible endpoint; `own` preserves repository skills/plugins and supports the listed gh-aw runtimes. Use `--dry-run` to avoid remote mutation. Empty key input retains an existing repository secret. No provider key is committed.
+```sh
+npx wtfactory init OWNER/REPO
+```
 
-Requires Node 18+, Git, authenticated `gh`, and `gh aw`. Provider authentication and GitHub authentication are separate. Projects creation/linking is required by normal setup and needs project/read:project scope in the authenticated GitHub CLI token. In an interactive terminal, missing Projects scope starts GitHub device authorization and resumes setup when approved. Noninteractive runs and externally supplied GH_TOKEN/GITHUB_TOKEN credentials stop before pushing; provide a credential authorized for Projects and rerun. Organization policy or SSO can require organization approval even with the Projects scope. The local GitHub credential goes only to GitHub, never to the broker. The advanced --skip-projects flag is diagnostic only and explicitly reports an incomplete installation. ARC infrastructure remains optional.
+No local server: GitHub is the backend, and the `gh` CLI does the auth.
 
-## Shared GitHub App broker
+## Flow
 
-The Cloudflare Worker in `broker/` validates signed GitHub Actions OIDC assertions against GitHub's JWKS, issuer, configured audience, expiration, repository and owner numeric IDs, exact workflow path and trusted branch ref. Pull-request/fork contexts and other events are denied. It confirms the App installation, then requests an installation token limited to that repository and Contents/Issues/Pull requests write. Tokens expire according to GitHub's installation-token lifetime (one hour); do not log them. The App private key lives only in backend secrets.
+1. **App** — verifies the App slug exists and belongs to the signed-in `gh` user, then opens `github.com/apps/<slug>/installations/new`; install on the repo, come back. The optional installation id you enter is used in the ARC secret instructions. Creating the App is one click plus one code: open `templates/agent-factory/create-app.html`, click "Create GitHub App from manifest", copy the manifest code GitHub shows and re-run with `--manifest-code <code>` (or `APP_MANIFEST_CODE`). The installer exchanges it for the App id, slug and private key, so no PEM is ever pasted by hand.
+2. **Board** — creates the Project V2 (`TODO|Analytics|InProgress|Test|Review|Completed` + fields) via API. Needs `project` scope once: `gh auth refresh -s project`. Admission is automatic: the installer creates the `factory` label, and the session controller adds every open issue carrying it to the board as `TODO` on its next scan, never duplicating an item already there. Delivery events move the card forward (`Test` on PR open, `Review` ready-for-review, `Completed` on merge or issue close) and record `CI Status`; the sync never overwrites a `blocked` or `Analytics` item.
+3. **AW** — renders `templates/factory.md` (Pi harness, your gateway), compiles with `gh aw`, opens a `factory/setup` PR. The workflow is hardened: App credentials fail closed (`ignore-if-missing: false`), egress is a least-privilege allowlist (`defaults`, `github`, `node`, `python`, your gateway), and runs are serialized per issue by a concurrency guard.
+4. **Vars/secrets** — `PI_PROVIDER_BASE_URL` (no default: pass `--pi-base` or set the env var; https unless `--insecure-http`), `PI_MODEL`, `PROJECT_URL` as vars; provider key via hidden prompt straight into the repo secret.
+5. **Runner** — writes a hardened `arc-scaleset.yaml` (no service-account token, dropped capabilities, resource limits, pinned runner image and Helm chart versions) and prints the Helm install for your cluster.
 
-Set `FACTORY_BROKER_URL` to use the broker. The generated workflow obtains independently masked job-local credentials; credentials do not cross jobs through artifacts or job outputs. Compiler v0.88.7 requires mint hooks in agent, safe_outputs and conclusion because all three consume the safe-output token.
+## Commands
 
-**Current readiness:** automatic enrollment is not implemented. It needs separately approved setup authentication and policy storage. The broker permits only explicitly enrolled repositories; live token minting is verified for the disposable test repo in docs/VALIDATION.md. Provider keys, the App installation/private key, and any required threat-detection authentication must be available before runtime execution can succeed.
+```sh
+npx wtfactory init OWNER/REPO [--app slug] [--manifest-code code] [--runner label] [--namespace ns] [--min-runners n] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run] [--yes]
+npx wtfactory board --owner LOGIN
+npx wtfactory arc --org ORG [--repo OWNER/REPO]
+npx wtfactory doctor
+```
 
-Personal Projects require a user credential with Projects scope; enabling App device flow does not itself grant Projects permission; organization Projects may use an App granted organization Projects permission. A repository installation token is not a substitute for a personal Projects user token. `PROJECT_URL` records the linked board context; it does not grant runtime board access. Runtime board status synchronization is not implemented yet.
+### Unattended installs
 
-## Broker operator setup
+`--yes` never prompts (and never opens a browser): the secrets come from the environment, so a CI job can run end to end.
 
-From `broker/`, run `npm install`, `npm test`, and `npm run build`. Deploy using an already authenticated Cloudflare account with `npm run deploy`. Use Wrangler backend secret management for `APP_ID`, `APP_PRIVATE_KEY` (PKCS8 PEM), `OIDC_AUDIENCE` (the exact broker origin), and `REPOSITORY_POLICIES` (JSON map of repository slug to `repositoryId`, `ownerId`, `installationId`, and `ref`). Never place these values in customer repository secrets or the npm package. No Durable Object is used. No webhook is required.
+```sh
+PI_API_KEY=... APP_PRIVATE_KEY=... APP_ID=... APP_INSTALLATION_ID=... \
+  npx wtfactory init OWNER/REPO --yes --pi-base https://gateway.example.com
+```
 
-The default Worker name is `wtfactory-token-broker`; inspect your account before deploying to an existing Worker. Unconfigured brokers report `configured:false` at `/health` and return 401 for `/token`.
+`APP_MANIFEST_CODE` (or `--manifest-code`) works here too: the installer exchanges it for the App credentials, so an unattended install can create its own App instead of pre-setting `APP_PRIVATE_KEY`/`APP_ID`.
 
-## Validation
+Any value that is missing is skipped with a warning (set the repo secret later). Without `--yes` the same env vars are still used when present instead of prompting.
 
-`npm test` runs endpoint/profile tests, local Git integration tests for non-main defaults and idempotent branch/PR setup, and broker signature/claim/installation denial tests. Live compilation uses `gh aw compile`; compiler success is not runtime success. Pi's default threat detection may require Copilot authentication in addition to the provider key; the installer does not disable detection to hide that prerequisite.
+A real install preflights the token scopes it needs (`repo`, `workflow`, and `project` unless `--board-url` is given) and stops before the App step with the exact `gh auth refresh -s ...` command. A token whose scopes cannot be read (GitHub App token, fine-grained PAT) is not blocked.
+
+Requires: `gh`, `gh extension install github/gh-aw`, `git`, node 18+.
