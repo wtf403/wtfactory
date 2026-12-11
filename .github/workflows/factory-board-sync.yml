@@ -9,6 +9,10 @@ on:
   issues:
     types: [closed]
   workflow_run:
+    # workflow_run needs an explicit upstream list (GitHub rejects the whole
+    # workflow at startup otherwise). Release carries the PR check suite;
+    # the factory AW is the agent run itself.
+    workflows: ["Release", "Autonomous development process"]
     types: [completed]
   workflow_dispatch:
 permissions:
