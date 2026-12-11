@@ -273,7 +273,7 @@ export function parseProjectUrl(url) {
 
 /** GraphQL document that reads Status, Priority, labels and open/closed state for every item of one project. */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100){nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
 }
 
 /** Telemetry fields the controller writes back, by Projects V2 type. */
@@ -286,8 +286,7 @@ const CONN = (payload) => payload?.data?.organization?.projectV2 || payload?.dat
  * Status, state, Priority and telemetry values ({ id, number, status, state,
  * priority, attempt, pr, headSha, ciStatus, blockerReason }).
  */
-export function boardState(payload) {
-  const conn = CONN(payload);
+export function boardStateFromConn(conn) {
   const fields = {};
   for (const f of conn?.fields?.nodes || []) if (f && f.name && f.id) fields[f.name] = f.id;
   const items = [];
@@ -321,6 +320,10 @@ export function boardState(payload) {
   return { projectId: conn?.id || null, fields, items };
 }
 
+export function boardState(payload) {
+  return boardStateFromConn(CONN(payload));
+}
+
 /** Status of one issue from a Projects V2 items payload (null when absent). */
 export function statusFromProjectItems(payload, issue) {
   const conn = payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
@@ -335,24 +338,57 @@ export function statusFromProjectItems(payload, issue) {
 }
 
 /** Every board item as { number, status, state, priority, blocked }, in board order. */
+export function itemsFromConn(conn) {
+  return boardStateFromConn(conn).items.map(({ number, status, state, priority, blocked }) => ({ number, status, state, priority, blocked }));
+}
+
 export function itemsFromProjectPayload(payload) {
-  return boardState(payload).items.map(({ number, status, state, priority, blocked }) => ({ number, status, state, priority, blocked }));
+  return itemsFromConn(CONN(payload));
+}
+
+/** One board connection from the pages read so far (first page's fields, every page's items). */
+function mergeBoardPages(pages) {
+  const first = pages[0];
+  if (!first) return null;
+  return { ...first, items: { ...(first.items || {}), nodes: pages.flatMap((p) => p?.items?.nodes || []) } };
+}
+
+/**
+ * Every page of the board. Projects V2 serves items one page at a time
+ * (`items(first:100)`), so reading a single page silently loses every item past
+ * it: a scan would never see them, and admission would re-add issues that are
+ * already on the board as duplicates. Pages are followed while hasNextPage is
+ * true; a page without a usable cursor stops the walk instead of looping.
+ */
+export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
+  const coords = parseProjectUrl(projectUrl);
+  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+  const pages = [];
+  let after = '';
+  for (let i = 0; i < maxPages; i++) {
+    const args = [
+      'api', 'graphql',
+      '-f', `query=${boardStatusQuery(coords.kind)}`,
+      '-f', `owner=${coords.owner}`,
+      '-F', `num=${coords.number}`,
+    ];
+    if (after) args.push('-f', `after=${after}`);
+    const payload = run(args);
+    if (payload && payload.errors && payload.errors.length) {
+      throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+    }
+    const conn = CONN(payload) || null;
+    pages.push(conn);
+    const info = conn?.items?.pageInfo || {};
+    if (!info.hasNextPage || !info.endCursor || info.endCursor === after) return pages;
+    after = info.endCursor;
+  }
+  return pages;
 }
 
 /** Read every item of the Projects V2 board. Throws when it cannot be read. */
 export function readBoard({ projectUrl, run = ghJson }) {
-  const coords = parseProjectUrl(projectUrl);
-  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
-  const payload = run([
-    'api', 'graphql',
-    '-f', `query=${boardStatusQuery(coords.kind)}`,
-    '-f', `owner=${coords.owner}`,
-    '-F', `num=${coords.number}`,
-  ]);
-  if (payload && payload.errors && payload.errors.length) {
-    throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
-  }
-  return itemsFromProjectPayload(payload);
+  return itemsFromConn(mergeBoardPages(readBoardPages({ projectUrl, run })));
 }
 
 /** The next board item a scheduled scan should work on (null when the board is idle). */
@@ -478,18 +514,8 @@ export function itemFieldArgs({ projectId, itemId, fieldId, type, value }) {
  */
 export function writeTelemetry({ projectUrl, issue, headSha, prUrl, blockerReason, run = ghJson, log = (m) => console.error(m) }) {
   try {
-    const coords = parseProjectUrl(projectUrl);
-    if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
-    const payload = run([
-      'api', 'graphql',
-      '-f', `query=${boardStatusQuery(coords.kind)}`,
-      '-f', `owner=${coords.owner}`,
-      '-F', `num=${coords.number}`,
-    ]);
-    if (payload && payload.errors && payload.errors.length) {
-      throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
-    }
-    const state = boardState(payload);
+    const pages = readBoardPages({ projectUrl, run });
+    const state = boardStateFromConn(mergeBoardPages(pages));
     const item = state.items.find((i) => i.number === Number(issue));
     if (!item || !item.id || !state.projectId) return [];
     const written = [];

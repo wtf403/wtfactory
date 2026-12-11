@@ -362,7 +362,7 @@ export function parseProjectUrl(url) {
  * item's Status, labels, PR and CI Status.
  */
 export function boardQuery(kind) {
-  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name} ... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100){nodes{id content{... on Issue{number labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name} ... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
 }
 
 const CONN = (payload) => payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
@@ -371,8 +371,7 @@ const CONN = (payload) => payload?.data?.organization?.projectV2 || payload?.dat
  * The board in one pass: project id, fields by name ({ id, options }), and every
  * item ({ id, number, status, blocked, pr, ciStatus }).
  */
-export function parseBoard(payload) {
-  const conn = CONN(payload);
+export function parseBoardFromConn(conn) {
   const fields = {};
   for (const f of conn?.fields?.nodes || []) {
     if (!f || !f.name || !f.id) continue;
@@ -402,6 +401,50 @@ export function parseBoard(payload) {
   return { projectId: conn?.id || null, fields, items };
 }
 
+export function parseBoard(payload) {
+  return parseBoardFromConn(CONN(payload));
+}
+
+/** One board connection from the pages read so far (first page's fields, every page's items). */
+function mergeBoardPages(pages) {
+  const first = pages[0];
+  if (!first) return null;
+  return { ...first, items: { ...(first.items || {}), nodes: pages.flatMap((p) => p?.items?.nodes || []) } };
+}
+
+/**
+ * Every page of the board. Projects V2 serves items one page at a time
+ * (`items(first:100)`), so reading a single page silently loses every item past
+ * it: a delivery for an item on a later page would log "nothing to sync" and
+ * never move. Pages are followed while hasNextPage is true; a page without a
+ * usable cursor stops the walk instead of looping.
+ */
+export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
+  const coords = parseProjectUrl(projectUrl);
+  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+  const pages = [];
+  let after = '';
+  for (let i = 0; i < maxPages; i++) {
+    const args = [
+      'api', 'graphql',
+      '-f', `query=${boardQuery(coords.kind)}`,
+      '-f', `owner=${coords.owner}`,
+      '-F', `num=${coords.number}`,
+    ];
+    if (after) args.push('-f', `after=${after}`);
+    const payload = run(args);
+    if (payload && payload.errors && payload.errors.length) {
+      throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+    }
+    const conn = CONN(payload) || null;
+    pages.push(conn);
+    const info = conn?.items?.pageInfo || {};
+    if (!info.hasNextPage || !info.endCursor || info.endCursor === after) return pages;
+    after = info.endCursor;
+  }
+  return pages;
+}
+
 /** GraphQL mutation argv for a single-select field write (needs the option id). */
 export function singleSelectArgs({ projectId, itemId, fieldId, optionId }) {
   const query = 'mutation($p:ID!,$i:ID!,$f:ID!,$v:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$v}}){projectV2ItemFieldValue{__typename}}}';
@@ -420,18 +463,7 @@ export function textArgs({ projectId, itemId, fieldId, value }) {
  * whole job of the run, so a failure must be visible in the workflow.
  */
 export function syncBoard({ projectUrl, info, policy, run = ghJson, log = (m) => console.log(m) }) {
-  const coords = parseProjectUrl(projectUrl);
-  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
-  const payload = run([
-    'api', 'graphql',
-    '-f', `query=${boardQuery(coords.kind)}`,
-    '-f', `owner=${coords.owner}`,
-    '-F', `num=${coords.number}`,
-  ]);
-  if (payload && payload.errors && payload.errors.length) {
-    throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
-  }
-  const board = parseBoard(payload);
+  const board = parseBoardFromConn(mergeBoardPages(readBoardPages({ projectUrl, run })));
   if (!board.projectId) throw new Error('project not found on the board');
 
   const number = info.event === 'issues' ? info.issueNumber : prItemNumber(board.items, info);

@@ -21,6 +21,7 @@ import {
   planSync,
   eventInfo,
   parseProjectUrl,
+  boardQuery,
   parseBoard,
   singleSelectArgs,
   textArgs,
@@ -360,6 +361,35 @@ test('syncBoard writes the forward Status and the CI Status as single selects', 
     'Status=Review',
   ]);
   assert.match(calls.at(-1), /v=O6/);
+});
+
+test('syncBoard reads every board page before deciding, so an item past the first page is still synced', () => {
+  const fields = { nodes: [{ id: 'F1', name: 'Status', options: [{ id: 'O2', name: 'Completed' }] }] };
+  const item = (number, id, pr) => ({ id, content: { number, labels: { nodes: [] } }, fieldValues: { nodes: [
+    { name: 'Test', field: { name: 'Status' } },
+    { text: pr, field: { name: 'PR' } },
+  ] } });
+  const page = (nodes, pageInfo) => ({ data: { user: { projectV2: { id: 'P1', fields, items: { pageInfo, nodes } } } } });
+  const calls = [];
+  const run = (args) => {
+    calls.push(args.join(' '));
+    if (args[0] === 'api' && args[1] === 'graphql') {
+      const after = (args.find((a) => a.startsWith('after=')) || '').slice('after='.length);
+      if (!after) return page([item(5, 'I1', 'https://github.com/o/r/pull/41')], { hasNextPage: true, endCursor: 'c1' });
+      return page([item(6, 'I2', 'https://github.com/o/r/pull/42')], { hasNextPage: false, endCursor: 'c2' });
+    }
+    return {};
+  };
+  assert.match(boardQuery('user'), /items\(first:100, after:\$after\)/);
+  const out = syncBoard({
+    projectUrl: 'https://github.com/users/o/projects/2',
+    info: { event: 'pull_request', action: 'closed', merged: true, prNumber: 42 },
+    run,
+    log: () => {},
+  });
+  assert.equal(out.number, 6, 'the item linked to PR #42 lives on the second page');
+  assert.deepEqual(out.written, ['Status=Completed']);
+  assert.equal(calls.filter((c) => c.includes('after=')).length, 1);
 });
 
 test('syncBoard surfaces a GraphQL error instead of writing nothing silently', () => {
