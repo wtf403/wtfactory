@@ -5,6 +5,7 @@ import * as clack from '@clack/prompts';
 import { preflight, stepApp, stepBoard, stepWorkflows, stepAdmissionLabel, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
+import { parseFlag, parseValue } from '../lib/args.js';
 
 // Single source of truth: the version shipped in package.json.
 const VERSION = createRequire(import.meta.url)('../package.json').version;
@@ -46,25 +47,9 @@ const cmd = args[0];
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { help(); process.exit(0); }
 if (cmd === '--version' || cmd === '-v') { console.log(VERSION); process.exit(0); }
 
-// `--name value` or `--name=value`; a valueless flag is boolean true.
-const flag = (n, d) => {
-  const inline = args.find((a) => a.startsWith(`--${n}=`));
-  if (inline !== undefined) return inline.slice(n.length + 3);
-  const i = args.indexOf(`--${n}`);
-  if (i === -1) return d;
-  const v = args[i + 1];
-  if (!v || v.startsWith('--')) return true;
-  return v;
-};
+const flag = (n, d) => parseFlag(args, n, d);
 // A flag that must carry a value: `--app` alone is an error, never the string "true".
-const value = (n, d) => {
-  const v = flag(n, d);
-  if (v === true || v === '') {
-    console.error(`--${n} needs a value`);
-    process.exit(1);
-  }
-  return v;
-};
+const value = (n, d) => parseValue(args, n, d, { onError: (m) => { console.error(m); process.exit(1); } });
 
 async function doctor() {
   s.intro('wtfactory doctor');
