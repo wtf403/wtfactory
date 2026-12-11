@@ -44,8 +44,16 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     out(JSON.stringify({ data: { organization: { id: cfg.orgId ?? 'O1' } } }));
     process.exit(0);
   }
+  if (qarg.includes('node(id')) {
+    out(JSON.stringify(cfg.projectFieldsJson ?? { data: { node: { fields: { nodes: [] } } } }));
+    process.exit(0);
+  }
   if (qarg.includes('createProjectV2(')) {
     if (cfg.createProjectFail) fail('create failed');
+    if (cfg.createProjectGraphqlError) {
+      out(JSON.stringify({ data: { createProjectV2: null }, errors: [{ message: cfg.createProjectGraphqlError }] }));
+      process.exit(0);
+    }
     out(JSON.stringify({ data: { createProjectV2: { projectV2: {
       id: 'P1', number: 3, url: cfg.projectUrl ?? 'https://github.com/orgs/acme/projects/3',
     } } } }));
