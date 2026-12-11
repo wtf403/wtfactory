@@ -1,6 +1,6 @@
 {
   "name": "wtfactory",
-  "version": "0.1.87",
+  "version": "0.1.88",
   "description": "One-command installer: GitHub App + Projects board + Agentic Workflows + ARC runner for any repo",
   "type": "module",
   "bin": {
