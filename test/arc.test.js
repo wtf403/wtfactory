@@ -33,12 +33,22 @@ test('helmInstructions documents provisioning of githubConfigSecret (regression:
   assert.match(out, /helm install my-runner /);
 });
 
+test('helmInstructions substitutes the real owner (regression: literal <OWNER>)', () => {
+  const out = helmInstructions('my-runner', 'acme');
+  assert.doesNotMatch(out, /<OWNER>/);
+  assert.match(out, /--set githubConfigUrl="https:\/\/github\.com\/acme"/);
+  assert.match(out, /npx wtfactory arc --org acme/);
+});
+
 test('renderScaleSet substitutes the config URL and set name into the YAML', () => {
   const yaml = renderScaleSet({ githubConfigUrl: 'https://github.com/acme', setName: 'acme-runner' });
   assert.match(yaml, /^githubConfigUrl: "https:\/\/github\.com\/acme"$/m);
   assert.match(yaml, /^runnerScaleSetName: "acme-runner"$/m);
   assert.match(yaml, /^githubConfigSecret: arc-github-secret$/m);
   assert.match(yaml, /^containerMode:$/m);
+  // No literal placeholder survives into the file the cluster admin runs helm with.
+  assert.doesNotMatch(yaml, /<OWNER>/);
+  assert.match(yaml, /npx wtfactory arc --org acme/);
 });
 
 test('renderScaleSet refuses to render a required URL as the string "undefined"', () => {

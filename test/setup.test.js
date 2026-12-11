@@ -10,8 +10,14 @@ import {
   stepBoard,
   FACTORY_INSTALL_FILES,
   factoryFileContents,
+  installExtraFiles,
+  stepRunner,
 } from '../lib/setup.js';
+import { renderScaleSet } from '../lib/arc.js';
 import { installFakeGh } from './helpers/fake-gh.js';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('the session controller is installed into target repos (regression: P0.1)', () => {
   const dest = FACTORY_INSTALL_FILES.map((f) => f.to);
@@ -177,4 +183,26 @@ test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress
 
 test('stepBoard dry-run returns a placeholder instead of touching GitHub', async () => {
   assert.deepEqual(await stepBoard({ owner: 'acme', title: 'Board', dry: true }), { url: '<board-url>' });
+});
+
+test('the ARC scale set ships into the target repo (setup PR), not the cwd', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-cwd-'));
+  const prev = process.cwd();
+  t.after(() => { process.chdir(prev); rmSync(dir, { recursive: true, force: true }); });
+  process.chdir(dir);
+
+  const runner = await stepRunner({ org: 'acme', dry: false, runnerLabel: 'acme-runner' });
+
+  // The regression: this used to land in process.cwd() (the wtfactory source tree).
+  assert.equal(existsSync(join(dir, 'arc-scaleset.yaml')), false);
+  const file = installExtraFiles(runner.scaleSet).find((f) => f.to === 'arc-scaleset.yaml');
+  assert.ok(file, 'arc-scaleset.yaml is part of the setup PR file set');
+  assert.match(file.body, /^githubConfigUrl: "https:\/\/github\.com\/acme"$/m);
+  assert.doesNotMatch(file.body, /__[A-Z_]+__/);
+  assert.equal(runner.label, 'acme-runner');
+});
+
+test('installExtraFiles omits the scale set when none is rendered', () => {
+  assert.equal(installExtraFiles(null).some((f) => f.to === 'arc-scaleset.yaml'), false);
+  assert.equal(installExtraFiles(renderScaleSet({ githubConfigUrl: 'https://github.com/o' })).length, FACTORY_INSTALL_FILES.length + 1);
 });

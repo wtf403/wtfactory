@@ -85,7 +85,7 @@ async function cmdArc() {
   const { writeScaleSet, helmInstructions } = await import('../lib/arc.js');
   const p = writeScaleSet(process.cwd(), { githubConfigUrl: `https://github.com/${org}`, setName: label });
   s.log.success(`Wrote ${p}`);
-  console.log('\n' + helmInstructions(label));
+  console.log('\n' + helmInstructions(label, org));
   s.outro('Done');
 }
 
@@ -135,9 +135,11 @@ async function cmdInit() {
     }
   } else s.log.message(`Reusing board: ${boardUrl}`);
 
-  await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
+  // Runner first: its scale-set values file ships inside the setup PR, so it
+  // must exist before stepWorkflows opens the PR.
+  const runner = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel });
+  await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: runner.label, piModel: opts.piModel, piBase: opts.piBase, dry, scaleSet: runner.scaleSet });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, dry, runnerLabel: opts.runnerLabel });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }
