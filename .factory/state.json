@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 40,
-  "last_cycle_at": "2026-12-11T17:25:00.000Z",
-  "last_task": "T-053",
+  "cycle": 41,
+  "last_cycle_at": "2026-12-11T19:45:00.000Z",
+  "last_task": "T-054",
   "backlog": [
     {
       "id": "T-001",
@@ -830,6 +830,22 @@
       ],
       "notes": ".gitignore covers ai-software-factory/, storybook/ and www/. git status is clean apart from the intended change; npm test 137/137.",
       "updated_at": "2026-12-11T17:25:00.000Z"
+    },
+    {
+      "id": "T-054",
+      "title": "Exchange the App manifest code for credentials",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P1-5)",
+      "status": "done",
+      "why": "The manifest flow creates the App with a private key GitHub already generated, but the installer asked the user to paste a PEM into a terminal and type a client id by hand, with no validation (and the manifest page pointed at a nonexistent repo URL).",
+      "acceptance": "A manifest code is exchanged for the App id, slug and private key, the key is validated before it becomes a repo secret, and no PEM has to be pasted.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "lib/app.js: manifestCodeFrom() (alphanumeric only), exchangeManifestCode() (POST app-manifests/<code>/conversions via gh api) and validateAppKey() (crypto.createPrivateKey). stepApp accepts --manifest-code/APP_MANIFEST_CODE, exchanges before the install page (the slug comes from the exchange), and returns appSlug/appId/appKey; stepVarsSecrets writes APP_ID + APP_PRIVATE_KEY from them without prompting and refuses an invalid PEM. Manifest url fixed to wtf403/wtfactory; create-app.html and README document the code path. npm test 143/143, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:45:00.000Z"
     }
   ],
   "last_checks": {
