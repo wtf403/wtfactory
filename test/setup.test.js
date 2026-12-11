@@ -536,3 +536,160 @@ test('every file the installer reads is published in the npm package (regression
     );
   }
 });
+
+// --- ARC/DinD agent-job staging fixes ---------------------------------------
+// gh-aw v0.88.7 stages the Copilot CLI on ARC/DinD even when the engine is pi,
+// and the stock actions-runner image has no copilot binary: the staging step
+// runs `cp "" ...` and kills the agent job before Pi CLI starts. The template
+// seeds a stub on PATH; prove the staging step then succeeds, that the stub
+// fails loudly if Copilot is ever really invoked, and that a real CLI is left
+// alone.
+function extractStubScript(md) {
+  const lines = md.split('\n');
+  const step = lines.findIndex((l) => l.includes('- name: Seed Copilot CLI stub'));
+  assert.ok(step >= 0, 'the stub step is declared');
+  const run = lines.findIndex((l, i) => i > step && l.trim() === 'run: |');
+  assert.ok(run >= 0, 'the stub step has a run block');
+  const script = [];
+  for (let i = run + 1; i < lines.length; i++) {
+    if (lines[i].trim() === '') { script.push(''); continue; }
+    if (!lines[i].startsWith('      ')) break;
+    script.push(lines[i].slice(6));
+  }
+  return script.join('\n');
+}
+
+// The exact staging step gh-aw v0.88.7 emits for ARC/DinD: no -ef guard, so an
+// empty COPILOT_SRC is `cp ""`.
+const COPILOT_STAGING_STEP = [
+  'mkdir -p "${RUNNER_TEMP}/gh-aw/bin"',
+  'COPILOT_SRC="$(command -v copilot)"',
+  'cp "$COPILOT_SRC" "${RUNNER_TEMP}/gh-aw/bin/copilot"',
+  'chmod +x "${RUNNER_TEMP}/gh-aw/bin/copilot"',
+].join('\n');
+
+test('the template seeds a Copilot stub so ARC/DinD staging cannot fail the agent job', () => {
+  const md = renderFactory(VALID_TEMPLATE_VALUES);
+  assert.match(md.split('\n---\n')[0], /- name: Seed Copilot CLI stub for ARC\/DinD staging/,
+    'the step must be in the frontmatter, not the markdown body');
+  const script = extractStubScript(md);
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-copilot-'));
+  try {
+    const runnerTemp = join(dir, 'runner');
+    mkdirSync(runnerTemp, { recursive: true });
+    const ghPath = join(dir, 'github_path');
+    writeFileSync(ghPath, '');
+    const env = { ...process.env, RUNNER_TEMP: runnerTemp, GITHUB_PATH: ghPath };
+    let r = spawnSync('bash', ['-c', script], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const stubDir = readFileSync(ghPath, 'utf8').trim();
+    assert.match(stubDir, /copilot-stub$/);
+
+    r = spawnSync('bash', ['-c', COPILOT_STAGING_STEP], {
+      env: { ...env, PATH: `${stubDir}:${process.env.PATH}` }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `staging must succeed on a runner without copilot, got: ${r.stderr}`);
+    const staged = spawnSync(join(runnerTemp, 'gh-aw', 'bin', 'copilot'), [], { encoding: 'utf8' });
+    assert.equal(staged.status, 127);
+    assert.match(staged.stderr, /copilot CLI is not installed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the Copilot stub step leaves a real CLI alone', () => {
+  const script = extractStubScript(renderFactory(VALID_TEMPLATE_VALUES));
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-copilot-'));
+  try {
+    const realDir = join(dir, 'real');
+    mkdirSync(realDir);
+    writeFileSync(join(realDir, 'copilot'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const ghPath = join(dir, 'github_path');
+    writeFileSync(ghPath, '');
+    const r = spawnSync('bash', ['-c', script], {
+      env: { ...process.env, RUNNER_TEMP: join(dir, 'runner'), GITHUB_PATH: ghPath, PATH: `${realDir}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(ghPath, 'utf8'), '', 'nothing is appended when copilot already exists');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Under DinD the daemon sees runner path X at /tmp/gh-aw/X (gh-aw's
+// --docker-host-path-prefix), so start_cli_proxy.sh's `-v "$TLS_DIR:$TLS_DIR"`
+// resolves to the runner root and the non-root proxy cannot write ca.crt.
+// The pre-agent step rewrites those bind sources to the daemon-visible path.
+
+const PROXY_SCRIPT = [
+  'TLS_DIR=/tmp/gh-aw/difc-proxy-tls',
+  'MCP_LOG_DIR=/tmp/gh-aw/mcp-logs',
+  'docker run -d --name awmg-cli-proxy \\',
+  '  --user "$(id -u):$(id -g)" \\',
+  '  -v "$TLS_DIR:$TLS_DIR" \\',
+  '  -v "$MCP_LOG_DIR:$MCP_LOG_DIR" \\',
+  '  "$CONTAINER_IMAGE" proxy',
+  '',
+].join('\n');
+
+// Pull the `run: |` block out of the pre-agent step. The template is the
+// source of truth (the step is inlined in the installed workflow), so the test
+// executes exactly what ships instead of a copy.
+function preAgentRunBlock(md) {
+  const lines = md.split('\n');
+  const start = lines.findIndex((l) => l === 'pre-agent-steps:');
+  assert.notEqual(start, -1, 'template has a pre-agent-steps hook');
+  const runIdx = lines.findIndex((l, i) => i > start && l.trim() === 'run: |');
+  assert.notEqual(runIdx, -1, 'pre-agent step has an inline run block');
+  const indent = lines[runIdx].search(/\S/);
+  const block = [];
+  for (let i = runIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() && line.search(/\S/) <= indent) break;
+    block.push(line.slice(Math.min(line.length, indent + 2)));
+  }
+  return block.join('\n');
+}
+
+function runPreAgentStep({ dockerHost, script = PROXY_SCRIPT }) {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-dind-'));
+  try {
+    mkdirSync(join(dir, 'gh-aw', 'actions'), { recursive: true });
+    const path = join(dir, 'gh-aw', 'actions', 'start_cli_proxy.sh');
+    writeFileSync(path, script);
+    const env = { ...process.env, RUNNER_TEMP: dir };
+    if (dockerHost === undefined) delete env.DOCKER_HOST;
+    else env.DOCKER_HOST = dockerHost;
+    const r = spawnSync('bash', ['-c', preAgentRunBlock(renderFactory(VALID_TEMPLATE_VALUES))], { env, encoding: 'utf8' });
+    return { status: r.status, body: readFileSync(path, 'utf8'), stderr: r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('ARC/DinD pre-step mounts the CLI proxy TLS dir from the daemon-visible path', () => {
+  const out = runPreAgentStep({ dockerHost: 'tcp://localhost:2375' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.body, /-v "\/tmp\/gh-aw\$TLS_DIR:\$TLS_DIR"/);
+  assert.match(out.body, /-v "\/tmp\/gh-aw\$MCP_LOG_DIR:\$MCP_LOG_DIR"/);
+  assert.doesNotMatch(out.body, /-v "\$TLS_DIR:\$TLS_DIR"/);
+  assert.doesNotMatch(out.body, /-v "\$MCP_LOG_DIR:\$MCP_LOG_DIR"/);
+});
+
+test('ARC/DinD pre-step is a no-op off DinD and idempotent on DinD', () => {
+  const plain = runPreAgentStep({ dockerHost: 'unix:///var/run/docker.sock' });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.body, PROXY_SCRIPT);
+
+  const first = runPreAgentStep({ dockerHost: 'tcp://127.0.0.1:2375' });
+  assert.equal(first.status, 0, first.stderr);
+  const second = runPreAgentStep({ dockerHost: 'tcp://127.0.0.1:2375', script: first.body });
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.body.match(/\/tmp\/gh-aw\$TLS_DIR/g).length, 1, 'prefix applied once');
+});
+
+test('ARC/DinD pre-step fails closed when start_cli_proxy.sh changes shape', () => {
+  const out = runPreAgentStep({ dockerHost: 'tcp://localhost:2375', script: 'TLS_DIR=/tmp/gh-aw/difc-proxy-tls\n' });
+  assert.notEqual(out.status, 0, 'a missing bind mount must not pass silently');
+});

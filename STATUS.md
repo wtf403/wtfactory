@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 55: T-069 parser hotfix)
+Last updated: 2026-12-11 (cycle 56: T-070 ARC/DinD agent-job staging fixes)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -145,6 +145,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `init --dry-run` without `--pi-base` exited 1. `parseValue` now errors only when the flag is
   actually present without a value, and the parser moved to `lib/args.js` with unit tests including
   the empty-default regression. `npm test` 165/165 and the exact release dry-run step exits 0.
+- **T-070** ARC/DinD agent-job staging: on a real k3d ARC runner the agent job died twice before Pi CLI started. gh-aw v0.88.7 stages a Copilot CLI the runner image lacks (`cp ""` kills the job), and `start_cli_proxy.sh` bind-mounts the TLS/MCP-log dirs with the runner path as the source, which the DinD daemon resolves to an unwritable runner-root path (`failed to write CA cert: permission denied`). The template now seeds a Copilot stub only when no real CLI exists (a real one is untouched; the stub exits 127 if Copilot is ever really invoked) and, only on the DinD tcp endpoint, rewrites those two bind sources to the daemon-visible `/tmp/gh-aw` prefix, failing closed if the proxy script changes shape. Five behavioural tests execute the shipped scripts; the compiled scratch template places the stub before Copy Copilot and the TLS fix before Start MCP Gateway / Start CLI Proxy. `npm test` 170/170. Ported from PRs #68/#69.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -1565,3 +1566,34 @@ rejected. Rotating the npm token and updating the repo secret is a human credent
 Note: the auto-publish job hides this by tagging a new version on every push (it refuses to reuse a
 version that is already tagged), so each release creates a tag whose npm publish then fails.
 Files: STATUS.md, .factory/state.json
+
+### [T-070] Harden the AW agent job for ARC/DinD staging
+Status: DONE
+Source: PRs #68/#69 (live k3d ARC e2e investigation), gh-aw v0.88.7
+Evidence:
+  $ npm test
+  ℹ tests 170 · pass 170 · fail 0   (exit 0)
+
+  $ # rendered template compiled in a scratch repo
+  $ gh aw compile
+  ⚠ Compiled 1 workflow: 1 succeeded, 1 warning
+  $ grep -n "Seed Copilot\|Copy Copilot\|Fix CLI proxy\|Start MCP Gateway\|Start CLI Proxy" .github/workflows/factory.lock.yml
+  528:  - name: Seed Copilot CLI stub for ARC/DinD staging
+  571:  - name: Copy Copilot CLI to daemon-visible path
+  618:  - name: Fix CLI proxy TLS mount for ARC/DinD
+  937:  - name: Start MCP Gateway
+  1063: - name: Start CLI Proxy
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: The agent job survives ARC/DinD staging without a Copilot CLI and the CLI proxy
+can write its CA cert under DinD, without shadowing a real Copilot CLI or touching non-DinD hosts.
+Fix: `templates/factory.md` frontmatter gains a `steps:` hook that seeds a stub Copilot on PATH only
+when `command -v copilot` finds nothing (the stub exits 127 with a clear message if invoked), and a
+`pre-agent-steps:` hook that, only when `DOCKER_HOST` is the ARC/DinD tcp endpoint, rewrites
+start_cli_proxy.sh's TLS/MCP-log bind sources to the daemon-visible `/tmp/gh-aw` prefix and fails
+closed unless both rewrites landed. Five tests in test/setup.test.js execute the scripts extracted
+from the rendered template (staging succeeds with the stub, stub fails loudly, real CLI untouched,
+DinD patch applied / no-op off DinD / idempotent, fail-closed on a changed proxy script).
+Live ARC verification is still needed: no cluster in this environment.
+Files: templates/factory.md, test/setup.test.js, STATUS.md, .factory/state.json

@@ -1,1097 +1,1113 @@
 {
- "version": 1,
- "repo": "/Users/wtf403/repos/wtfactory",
- "goal": "FACTORY_GOAL.md",
- "status": "STATUS.md",
- "cycle": 49,
- "last_cycle_at": "2026-12-11T18:05:24.453Z",
- "last_task": "T-069",
- "backlog": [
-  {
-   "id": "T-001",
-   "title": "Restore npm test (missing scripts/parse-darkfactory.mjs)",
-   "priority": "P0",
-   "phase": 1,
-   "source": "verified snapshot",
-   "status": "done",
-   "fixes_check": "npm-test",
-   "why": "The acceptance gate for every later cycle is red: package.json's test script checks a file that does not exist. Nothing can be called verified until this is green.",
-   "acceptance": "npm test exits 0; `node --check scripts/parse-darkfactory.mjs` passes; the script either implements docs:sync or the test script no longer references it and docs:sync is removed/updated consistently.",
-   "verify": [
-    "npm test",
-    "node --check scripts/parse-darkfactory.mjs"
-   ],
-   "updated_at": "2026-12-11T10:21:32.997Z",
-   "notes": "Removed the dead parse-darkfactory reference from npm test and deleted docs:sync; corpus documented as vendored read-only snapshot. npm test exits 0."
-  },
-  {
-   "id": "T-002",
-   "title": "Single-source the CLI version",
-   "priority": "P1",
-   "phase": 1,
-   "source": "docs/research/installer-flow.md (I-4)",
-   "status": "done",
-   "fixes_check": "version",
-   "why": "`--version` prints 0.1.0 while package.json is 0.1.7; every future release compounds the lie.",
-   "acceptance": "`node bin/wtfactory.js --version` prints the version read from package.json (0.1.7).",
-   "verify": [
-    "node bin/wtfactory.js --version",
-    "node -p \"require('./package.json').version\""
-   ],
-   "updated_at": "2026-12-11T10:25:53.069Z",
-   "notes": "version now read from package.json via createRequire; --version prints 0.1.7"
-  },
-  {
-   "id": "T-003",
-   "title": "Fix have() portability (Linux dead on arrival)",
-   "priority": "P0",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-1), github-layer.md",
-   "status": "done",
-   "why": "lib/gh.js:3-6 runs the shell builtin `command` as an executable; on Linux every preflight reports gh missing, so init/board/doctor cannot run.",
-   "acceptance": "have() works on Linux and macOS without relying on /usr/bin/command; a check for an existing binary returns true and a missing one false on both.",
-   "verify": [
-    "node --check lib/gh.js",
-    "node -e \"import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))\""
-   ],
-   "updated_at": "2026-12-11T10:34:01.818Z",
-   "notes": "have() now resolves executables via PATH + fs.accessSync(X_OK) on POSIX and where (no -v) on Windows; verified old command -v probe returns null under a Linux-like PATH while new have() finds gh."
-  },
-  {
-   "id": "T-004",
-   "title": "Stop parsing `gh pr create` URL as JSON",
-   "priority": "P0",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-2), github-layer.md (P0-1)",
-   "status": "done",
-   "why": "lib/setup.js:88-90 calls ghJson on plain-text URL output; init creates the PR then throws SyntaxError.",
-   "acceptance": "setup PR step treats `gh pr create` output as text and does not throw; covered by a unit test with a stubbed gh.",
-   "verify": [
-    "node --check lib/setup.js",
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T10:42:33.599Z",
-   "notes": "PR step now uses gh() text output via openSetupPr/prUrlFrom; regression test test/setup.test.js wired into npm test"
-  },
-  {
-   "id": "T-005",
-   "title": "Fix defaultBranch() (always falls back to main)",
-   "priority": "P0",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
-   "status": "done",
-   "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-   "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
-   "verify": [
-    "node --check lib/gh.js",
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T10:49:10.900Z",
-   "notes": "defaultBranch() now parses the defaultBranchRef JSON object instead of feeding --jq raw output to ghJson; unit tests in test/gh.test.js; live check cli/cli -> trunk."
-  },
-  {
-   "id": "T-006",
-   "title": "Make the App-creation path real for npx users",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-5), github-layer.md (P0-4)",
-   "status": "done",
-   "why": "The hint points at .github/agent-factory/create-app.html, which the npm package does not ship, and is printed when the target repo does not exist.",
-   "acceptance": "Either the App-creation assets ship in package.json files and the hint is accurate, or the flow points at a hosted URL; the hint is not printed for a missing repo.",
-   "verify": [
-    "npm pack --dry-run 2>&1 | tail -20",
-    "node bin/wtfactory.js init octo/nope --dry-run"
-   ],
-   "notes": "App manifest page + manifest JSON ship from templates/agent-factory (npm pack lists both); lib/app.js resolves the shipped dir; init checks repoExists before printing the hint; test/app.test.js covers shipped files and the hint.",
-   "updated_at": "2026-12-11T11:10:36.372Z"
-  },
-  {
-   "id": "T-007",
-   "title": "Fix ARC scale-set registration blockers",
-   "priority": "P0",
-   "phase": 2,
-   "source": "docs/research/arc-runner.md (A1-A3)",
-   "status": "done",
-   "why": "Default runner group is the scale-set name (usually nonexistent), arc-github-secret is never created, and the workflow label can drift from the scale-set name.",
-   "acceptance": "Generated arc-scaleset.yaml uses a real runner group default, pins runnerScaleSetName to the workflow label, and either creates or clearly documents the GitHub secret step.",
-   "verify": [
-    "node --check lib/arc.js",
-    "node -e \"import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o' }).split('\\n').filter(l => /runnerGroup|runnerScaleSetName|githubConfigSecret/.test(l)).join('\\n')))\""
-   ],
-   "updated_at": "2026-12-11T10:58:59.745Z",
-   "notes": "runnerGroup omitted unless explicit (ARC joins Default); runnerScaleSetName pinned to the workflow label and the drifting prompt removed; helm instructions + YAML document the arc-github-secret kubectl step; test/arc.test.js asserts runs-on == runnerScaleSetName. npm test 13/13, dry run exit 0."
-  },
-  {
-   "id": "T-008",
-   "title": "Make the board the control plane (controller reads Status, claims survive)",
-   "priority": "P0",
-   "phase": 2,
-   "source": "docs/research/board-layer.md (F1-F4), github-layer.md (P0-5)",
-   "status": "done",
-   "why": "chat-session.mjs never queries Projects V2; the phase is an input hint, live-run detection can never match, and claims leak with a 6h TTL.",
-   "acceptance": "Controller derives Status from the board for scheduled runs, releases claims on exit, and has unit tests for claim acquire/release/TTL.",
-   "verify": [
-    "node --check .github/factory/chat-session.mjs",
-    "npm test"
-   ],
-   "notes": "Controller resolves Status from Projects V2 when no phase hint is given (PROJECT_URL + GraphQL; fails closed with an issue comment and non-zero exit), claims only inside --dispatch and releases on dispatch failure, TTL 2h; run-name added to the AW so live-run detection can match; test/chat-session.test.js covers board payloads and claim acquire/release/TTL.",
-   "updated_at": "2026-12-11T11:10:36.372Z"
-  },
-  {
-   "id": "T-009",
-   "title": "Authorize who can steer or claim work",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/board-layer.md, github-layer.md",
-   "status": "done",
-   "why": "chat-session.mjs never checks author_association, so any commenter can steer the agent or forge a claim.",
-   "acceptance": "Only trusted associations (OWNER/MEMBER/COLLABORATOR or an allowlist) can steer or claim; untrusted comments are ignored and logged; unit test covers both.",
-   "verify": [
-    "node --check .github/factory/chat-session.mjs",
-    "npm test"
-   ],
-   "notes": "Trusted-author filter (OWNER/MEMBER/COLLABORATOR + configurable associations/bots) gates steering and claims; untrusted comments are ignored and logged; unit test covers trusted and untrusted.",
-   "updated_at": "2026-12-11T11:10:36.372Z"
-  },
-  {
-   "id": "T-010",
-   "title": "Remove plaintext-HTTP default model gateway",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md, github-layer.md (P0-7)",
-   "status": "done",
-   "why": "bin/wtfactory.js:96 defaults PI_PROVIDER_BASE_URL to http://77.110.124.102:8081, sending model traffic in clear text to a hard-coded IP.",
-   "acceptance": "No plaintext public-IP default; require an explicit URL or default to a documented HTTPS endpoint, and print a warning when http is used.",
-   "verify": [
-    "node --check bin/wtfactory.js",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | grep -i 'PI_PROVIDER_BASE_URL'"
-   ],
-   "notes": "No built-in gateway: gatewayPolicy() requires --pi-base/PI_PROVIDER_BASE_URL (real runs exit 1 without it), refuses plaintext http to non-loopback hosts unless --insecure-http, and warns on any http. Dry runs render a placeholder. test/setup.test.js covers the policy.",
-   "updated_at": "2026-12-11T11:17:28.740Z"
-  },
-  {
-   "id": "T-011",
-   "title": "Harden template workflow (fail-closed, least privilege)",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/installer-flow.md, github-layer.md",
-   "status": "done",
-   "why": "templates/factory.md is broad/fail-open: bash [\"*\"], a huge egress allowlist, ignore-if-missing: true, no concurrency guard.",
-   "acceptance": "Template uses least-privilege bash/egress allowlists, fails closed when credentials are missing, and has a concurrency guard; changes are documented.",
-   "verify": [
-    "node --check lib/setup.js",
-    "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
-   ],
-   "notes": "DONE: App credentials fail closed (ignore-if-missing: false in tools.github and safe-outputs); egress narrowed to defaults/github/node/python + gateway (compile-verified 154.5 -> 138.9 KB, crates.io/goproxy gone, npm/pypi kept); bash stays [\"*\"] because the pi engine rejects a command allowlist at compile time; concurrency guard was already shipped. New regression test; npm test 55/55; dry run exit 0.",
-   "updated_at": "2026-12-11T11:43:24.350Z"
-  },
-  {
-   "id": "T-012",
-   "title": "Build a real behavioural test harness",
-   "priority": "P1",
-   "phase": 3,
-   "source": "FACTORY_GOAL.md acceptance #1",
-   "status": "done",
-   "depends_on": [
-    "T-001"
-   ],
-   "why": "npm test is only node --check; every fix above needs a regression test or it will silently regress.",
-   "acceptance": "`npm test` runs node:test suites covering have(), defaultBranch(), the PR step, board payloads and ARC YAML rendering; failures are non-zero.",
-   "verify": [
-    "npm test",
-    "node --test test/ 2>&1 | tail -20"
-   ],
-   "notes": "npm test runs node:test suites for have(), defaultBranch()/PR step, App manifest, board/controller logic and ARC YAML (25 cases); failures exit non-zero. have('') edge case fixed.",
-   "updated_at": "2026-12-11T11:10:36.372Z"
-  },
-  {
-   "id": "T-013",
-   "title": "Reconcile docs with code",
-   "priority": "P2",
-   "phase": 4,
-   "source": "docs/ANALYSIS.md, research reports",
-   "status": "done",
-   "why": "docs/ANALYSIS.md marks subsystems Covered where only a template exists, and docs/README.md does not index docs/research/.",
-   "acceptance": "Each 'Covered' claim is backed by code or downgraded; docs/README.md indexes the research reports; README commands match the CLI.",
-   "verify": [
-    "grep -n 'Covered' docs/ANALYSIS.md",
-    "node bin/wtfactory.js --help"
-   ],
-   "notes": "ANALYSIS.md: status legend added; the two overstated Covered rows (#8 execution environments, #10 implementation) downgraded to Partial with file evidence; #7 kept Covered with code citations; #9 gap updated. docs/README.md indexes docs/research/ and uses relative links (the file:// absolute local paths are gone); README commands include --pi-base.",
-   "updated_at": "2026-12-11T11:30:58.723Z"
-  },
-  {
-   "id": "T-014",
-   "title": "Recover the missing factory-docs research report",
-   "priority": "P2",
-   "phase": 4,
-   "source": "cross-chat log factory_docs-8d817827.log",
-   "status": "done",
-   "why": "The fifth research chat produced no report; architecture/orchestration/quality evidence is only partly covered by docs/ANALYSIS.md.",
-   "acceptance": "docs/research/factory-docs.md exists with real citations, or the gap is explicitly documented as not worth recovering.",
-   "verify": [
-    "ls -la docs/research/"
-   ],
-   "notes": "docs/research/factory-docs.md exists (438 lines, 30 KB) with code citations and cross-references; docs/README.md now indexes it.",
-   "updated_at": "2026-12-11T11:30:58.723Z"
-  },
-  {
-   "id": "T-015",
-   "title": "Ship the session controller to target repos",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/github-layer.md (P0-3), installer-flow.md",
-   "status": "done",
-   "why": "chat-session.mjs and factory-session.yml exist in this repo but are never installed into target repos, so users get the phase workflow without the dispatcher.",
-   "acceptance": "stepWorkflows copies the controller into target repos (or documents why not), and a dry run shows the files being installed.",
-   "verify": [
-    "node --check lib/setup.js",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | head -30"
-   ],
-   "notes": "stepWorkflows installs .github/factory/chat-session.mjs and .github/workflows/factory-session.yml from the package (single source, shipped via package.json files), adds them to the setup commit and PR body, and the dry run prints each installed file. test/setup.test.js asserts both ship with real content.",
-   "updated_at": "2026-12-11T11:21:24.038Z"
-  },
-  {
-   "id": "T-016",
-   "title": "Harden this repo's own AW + session workflow",
-   "priority": "P1",
-   "phase": 5,
-   "source": "board-layer.md, github-layer.md (same fail-open as the template)",
-   "status": "done",
-   "why": ".github/workflows/factory.md and .github/workflows/factory-session.yml still use ignore-if-missing: true, so this repo's own board access can silently degrade to GITHUB_TOKEN.",
-   "acceptance": "Both workflows fail closed on missing App credentials (or have an explicit preflight that exits with a clear message), and the AW lock file is recompiled.",
-   "verify": [
-    "grep -n ignore-if-missing .github/workflows/factory.md .github/workflows/factory-session.yml",
-    "gh aw compile",
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #66 (606c9e9); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-017",
-   "title": "Minimize the GitHub App manifest permissions",
-   "priority": "P1",
-   "phase": 5,
-   "source": "github-layer.md (P1-2)",
-   "status": "done",
-   "why": "app-manifest.json grants secrets: write, variables: write, environments: write; a leaked APP_PRIVATE_KEY can read/modify repo secrets and variables.",
-   "acceptance": "Manifest grants only contents/issues/pull-requests write, projects read/write, actions/checks read (plus what is proven necessary), and the reason for each is documented.",
-   "verify": [
-    "node -e \"JSON.parse(require('fs').readFileSync('templates/agent-factory/app-manifest.json'))\"",
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #62 (4ecb685); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-018",
-   "title": "Reject YAML injection through template substitution",
-   "priority": "P1",
-   "phase": 5,
-   "source": "github-layer.md (P1-3)",
-   "status": "done",
-   "why": "renderFactory replaces __PROJECT_URL__/__RUNNER_LABEL__/__PI_MODEL__/__PI_GATEWAY_HOST__ verbatim; a newline in --runner/--pi-model/--pi-base injects arbitrary workflow YAML.",
-   "acceptance": "Every substituted value is validated (single line, no whitespace for labels/hosts, URL parse for project URL) and renderFactory throws on an invalid value; unit tests cover a newline payload.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --runner $'x\nruns-on: self-hosted' --dry-run"
-   ],
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #64 (eecc0d5); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-019",
-   "title": "Add timeouts to gh/git subprocess calls",
-   "priority": "P2",
-   "phase": 5,
-   "source": "github-layer.md (P2), installer-flow.md",
-   "status": "done",
-   "why": "lib/gh.js spawnSync calls have no timeout; an unresponsive GitHub or credential prompt hangs the installer forever.",
-   "acceptance": "gh() and the direct spawnSync calls in lib/setup.js have a timeout and surface a clear error on expiry.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js doctor"
-   ],
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #65 (374230f); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-020",
-   "title": "Align App-token permissions between manifest and compiled workflow",
-   "priority": "P0",
-   "phase": 3,
-   "source": "docs/research",
-   "verify": [
-    "npm test"
-   ],
-   "status": "done",
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #67 (1008aef); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-021",
-   "title": "Make GitHub App creation work for non-maintainers",
-   "priority": "P0",
-   "phase": 3,
-   "source": "docs/research",
-   "verify": [
-    "npm test"
-   ],
-   "status": "done",
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #70 (0b2971e); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-022",
-   "title": "Make the board the control plane in the session controller",
-   "priority": "P0",
-   "phase": 3,
-   "source": "docs/research",
-   "verify": [
-    "npm test"
-   ],
-   "status": "done",
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #71 (32a2204); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-023",
-   "title": "Fix ARC githubConfigUrl and placeholder helm overrides",
-   "priority": "P0",
-   "phase": 3,
-   "source": "docs/research",
-   "verify": [
-    "npm test"
-   ],
-   "status": "done",
-   "updated_at": "2026-12-11T13:34:27.318Z",
-   "notes": "Merged in PR #72 (01bc8ac); npm test green, init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-024",
-   "priority": "P1",
-   "phase": 3,
-   "source": "docs/research/installer-flow.md",
-   "verify": [
-    "npm test"
-   ],
-   "title": "Make re-running init safe and idempotent",
-   "status": "done",
-   "updated_at": "2026-12-11T13:41:31.072Z",
-   "notes": "Merged in PR #74 (e9c330a); npm test green (80 tests), init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-025",
-   "priority": "P1",
-   "phase": 3,
-   "source": "docs/research/installer-flow.md",
-   "verify": [
-    "npm test"
-   ],
-   "title": "Preflight only checks what the command uses",
-   "status": "done",
-   "updated_at": "2026-12-11T13:41:31.072Z",
-   "notes": "Merged in PR #75 (38d2eb2); npm test green (80 tests), init dry run exit 0, doctor green."
-  },
-  {
-   "id": "T-026",
-   "title": "Harden and pin the ARC runner scale set",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/arc-runner.md (A6, A8, A9, A10, A11)",
-   "status": "done",
-   "why": "The shipped runner pod was privileged dind with a service-account token, no resources, a floating latest image and unpinned charts; namespace/runner-group/max-runners/container-mode were dead parameters.",
-   "acceptance": "Rendered scale set sets automountServiceAccountToken false, drops capabilities, sets seccomp/resources, pins the runner image and both charts, and exposes+validates namespace/runner-group/max-runners/container-mode; doctor reports kubectl/helm.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
-    "node bin/wtfactory.js doctor"
-   ],
-   "notes": "PR #77 (1d1b634). Runner pod: automountServiceAccountToken false, capabilities drop ALL, allowPrivilegeEscalation false, seccomp RuntimeDefault, cpu/memory/ephemeral-storage requests+limits. Pinned actions-runner 2.339.0 and charts 0.15.1 (GHCR tags verified). --namespace/--runner-group/--max-runners/--container-mode wired through arc and init with validation; doctor reports kubectl/helm. npm test 85/85, dry run exit 0.",
-   "updated_at": "2026-12-11T13:52:20.198Z"
-  },
-  {
-   "id": "T-027",
-   "title": "Switch the default ARC container mode off privileged dind",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/arc-runner.md (A6)",
-   "status": "blocked",
-   "why": "The dind sidecar is privileged by default; a privileged pod is node-level access for agent-generated code.",
-   "acceptance": "Default containerMode is kubernetes (or the chart proves dind containment), backed by a rendered manifest check on a real cluster.",
-   "verify": [],
-   "blocked_by": "Needs a live Kubernetes cluster and a product decision on the default; cannot be verified locally.",
-   "updated_at": "2026-12-11T13:54:05.612Z"
-  },
-  {
-   "id": "T-028",
-   "title": "Add a NetworkPolicy for the runner namespace",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/arc-runner.md (A6)",
-   "status": "blocked",
-   "why": "Without a NetworkPolicy the runner pod is not bounded to the egress domains the AW allows.",
-   "acceptance": "A NetworkPolicy manifest for the runner namespace ships and is applied in the runbook; verified on a cluster.",
-   "verify": [],
-   "blocked_by": "Needs a live cluster (CNI-dependent).",
-   "updated_at": "2026-12-11T13:54:05.612Z"
-  },
-  {
-   "id": "T-029",
-   "title": "Stop handing raw secrets to the agent engine",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/arc-runner.md (A7), factory-docs.md",
-   "status": "blocked",
-   "why": "The AW engine gets OPENAI_API_KEY and the App private key while bash is unrestricted; safe-outputs limits writes, not reads.",
-   "acceptance": "The compiled workflow has no long-lived provider/App secret in the agent container env (api-proxy / gh-proxy instead), or the residual risk is documented and accepted.",
-   "verify": [],
-   "blocked_by": "Needs a design decision on the proxy contract and a live run to verify.",
-   "updated_at": "2026-12-11T13:54:05.612Z"
-  },
-  {
-   "id": "T-030",
-   "title": "Normalize board Status and fail loudly on an unknown column",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F7)",
-   "status": "done",
-   "why": "The controller compared the Projects V2 Status verbatim; a renamed/typo'd column (or 'In Progress') made decideClaim return act:false and the reason was only printed, so the item stopped forever with no signal.",
-   "acceptance": "Status is normalized before every comparison, and an unrecognized Status posts one needs-info comment (deduped) and exits non-zero instead of silently stopping.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/chat-session.mjs"
-   ],
-   "notes": "PR #80 (8f29a65). normalizeStatus() (trim/collapse/case- and space-insensitive) applied in statusFromProjectItems, itemsFromProjectPayload, pickScanItem and decideClaim; main() throws on an unknown Status and comments once when dispatching; lifecycle docs state Blocked is a label, not a column. npm test 86/86, gh aw compile 0 warnings, init dry run exit 0, doctor green. Still open: Blocked as a real option/label read, F5 auto-admission, F6 delivery-event transitions (live board needed).",
-   "updated_at": "2026-12-11T14:20:00.000Z"
-  },
-  {
-   "id": "T-031",
-   "title": "Abort the install when a prompt is cancelled",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-17)",
-   "status": "done",
-   "why": "clack resolves a cancelled prompt to a symbol and String(symbol) is non-empty, so cancelling the gateway-key prompt set OPENAI_API_KEY to the literal 'Symbol(clack:cancel)' (same for the App PEM, client id and installation id).",
-   "acceptance": "A cancelled prompt never becomes prompt text, and the install stops with a clear message.",
-   "verify": [
-    "npm test",
-    "node --check bin/wtfactory.js"
-   ],
-   "notes": "PR #82. askPrompt() wraps every interactive prompt and throws CancelledError on a symbol answer; isPromptCancel() documents the rule; the CLI prints 'Cancelled.' and exits 130. Regression test covers normal, empty and cancelled answers. npm test 87/87, init dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T14:40:00.000Z"
-  },
-  {
-   "id": "T-032",
-   "title": "Implement --yes for unattended installs",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (I-11)",
-   "status": "done",
-   "why": "--yes is documented in --help but no code reads it, so every prompt still runs and automation/CI cannot use the installer unattended.",
-   "acceptance": "No prompt runs under --yes and secrets can be supplied without a TTY (PI_API_KEY / APP_PRIVATE_KEY / APP_ID / APP_INSTALLATION_ID).",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run --yes"
-   ],
-   "notes": "resolveSecretInputs() prefers env vars over prompts and never prompts under --yes; stepApp --yes skips the browser opener and the installation-id prompt (APP_INSTALLATION_ID); installationIdFrom() is the digits-only rule; README documents the unattended form. npm test 90/90, dry run exit 0.",
-   "updated_at": "2026-12-11T17:22:00.000Z"
-  },
-  {
-   "id": "T-033",
-   "title": "Fix docs/CLI drift",
-   "priority": "P2",
-   "phase": 4,
-   "source": "docs/research/installer-flow.md (I-18)",
-   "status": "done",
-   "why": "Docs advertise CLI surface that does not exist: doctor --repo in .github/factory/README.md and arc --help in the scale-set template; README also carries an unrelated copy-paste line.",
-   "acceptance": "Every documented command exists (or the docs stop claiming it), and the README describes this project.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js arc --help"
-   ],
-   "notes": "arc --help prints the option list and exits 0 (without --org it is still exit 1); doctor --repo claim replaced with doctor + board settings pointer; Excalidrop line removed; test/cli.test.js spawns the CLI for both arc paths. npm test 92/92.",
-   "updated_at": "2026-12-11T17:34:00.000Z"
-  },
-  {
-   "id": "T-034",
-   "title": "Print an end-of-run install summary",
-   "priority": "P2",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
-   "status": "done",
-   "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
-   "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "initSummary() builds the checklist (repo, board, setup PR/branch, runner+namespace, secrets set/not set, next steps); cmdInit prints it after the runner step and as 'Partial install' before rethrowing a later failure; stepVarsSecrets returns which secrets it wrote. npm test 93/93, dry run exit 0.",
-   "updated_at": "2026-12-11T17:48:00.000Z"
-  },
-  {
-   "id": "T-035",
-   "title": "Make board creation resumable and surface GraphQL errors",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F13)",
-   "status": "done",
-   "why": "createBoard always created every field: a board reused after a failed run got duplicate fields, and a GraphQL error returned with HTTP 200 left data.createProjectV2 undefined and threw a bare TypeError.",
-   "acceptance": "A re-run on a half-created board adds only missing fields (keeping existing options), and a GraphQL error surfaces as a readable error instead of a TypeError.",
-   "verify": [
-    "npm test",
-    "node --check lib/board.js"
-   ],
-   "notes": "q() now parses the payload and throws 'graphql: <messages>' when errors are present (scope errors still map to NEED_PROJECT_SCOPE); createBoard reads the project's existing fields and only creates missing ones, merging desired single-select options with existing ones before updateProjectV2Field; the reuse path now resumes instead of returning early. npm test 95/95, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T17:40:00.000Z"
-  },
-  {
-   "id": "T-036",
-   "title": "Make scan selection skip closed/duplicate items and honour Priority",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F14)",
-   "status": "done",
-   "why": "pickScanItem took the first item of a phase from board order: it could pick a closed issue or a duplicate project item, ignored Priority, and starved high-priority work behind an arbitrary first hit.",
-   "acceptance": "Scan selection ignores closed issues and duplicate items, and within a phase picks Priority High > Medium > Low, then the oldest issue; unit tests cover it.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/chat-session.mjs"
-   ],
-   "notes": "boardStatusQuery now also reads content state and every single-select field (Status + Priority); itemsFromProjectPayload returns { number, status, state, priority }; pickScanItem filters CLOSED (missing state = open) and duplicate numbers, then sorts each phase by priority rank and issue number; SCAN_PHASES is exported. Template and repo workflow prose document the rule; gh aw compile 0 warnings. npm test 96/96, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T17:55:00.000Z"
-  },
-  {
-   "id": "T-037",
-   "title": "Single-source the Status/phase lists",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F11)",
-   "status": "done",
-   "why": "The Status and phase lists lived in four places (lib/board.js, chat-session.mjs, and the prose of both workflows); adding or renaming a column meant editing all of them, and a miss was silent.",
-   "acceptance": "One canonical module feeds board creation and the rendered template, and a test fails when the standalone controller copy or the prose drifts from it.",
-   "verify": [
-    "npm test",
-    "node --check lib/statuses.js"
-   ],
-   "notes": "New lib/statuses.js (STATUSES, PHASES, STATUS_LIST, PHASE_LIST) is imported by lib/board.js and by renderFactory (templates/factory.md now uses __STATUS_LIST__ / __PHASE_LIST__). chat-session.mjs stays standalone (it ships alone to target repos), guarded by drift tests that compare its constants and both workflow docs against the canonical lists. npm test 98/98, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T18:10:00.000Z"
-  },
-  {
-   "id": "T-038",
-   "title": "Serialize scheduled scans in one concurrency group",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F9)",
-   "status": "done",
-   "why": "The AW concurrency group used github.run_id for scheduled runs, so every 15-minute scan got its own group and two scans could pick the same board item.",
-   "acceptance": "Scheduled scans share one concurrency group (no cancel-in-progress), dispatch runs stay per-issue, and the rendered template is tested.",
-   "verify": [
-    "npm test",
-    "gh aw compile"
-   ],
-   "notes": "concurrency.group is factory-${{ inputs.issue_number || 'factory-scan' }} with cancel-in-progress: false; job-discriminator uses the same key for the conclusion job. Template and repo workflow updated, lock recompiled (0 warnings), regression assertion added to the hardened-AW test. npm test 98/98, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T18:25:00.000Z"
-  },
-  {
-   "id": "T-039",
-   "title": "Make the session controller the only board scanner",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F9, second half)",
-   "status": "done",
-   "why": "Two competing scanners: the AW had its own 15-minute schedule and scanned the board with claim-comment heuristics while the controller scans with phase+head claim keys; both could act on the same item.",
-   "acceptance": "One owner of the scan: the AW no longer schedules its own board scan, the controller owns the schedule, and a test fails if the AW grows a schedule again.",
-   "verify": [
-    "npm test",
-    "gh aw compile"
-   ],
-   "notes": "Removed the AW schedule from templates/factory.md and .github/workflows/factory.md, recompiled the lock (0 cron entries), rewrote Step 0 so scanning belongs to chat-session.mjs, and keyed concurrency per work item (inputs.issue_number || github.event.issue.number || 'factory'). New F9 regression test; npm test 99/99, gh aw compile 0 warnings, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T18:55:00.000Z"
-  },
-  {
-   "id": "T-040",
-   "title": "Write dispatch telemetry back to the board",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F12)",
-   "status": "done",
-   "why": "The board has Attempt, PR, Head SHA, Blocker Reason, Cost and CI Status, but no code ever wrote them; Cost is TEXT so it cannot be sorted or summed.",
-   "acceptance": "Either the controller writes the telemetry fields or they stop being created; Cost is documented.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/chat-session.mjs"
-   ],
-   "notes": "boardStatusQuery reads project id, field ids, item ids and TEXT/NUMBER values; boardState() parses it. On dispatch the controller writes Attempt (prev+1), PR, Head SHA and Blocker Reason (set on failure, cleared on success) with updateProjectV2ItemFieldValue; missing fields are skipped and telemetry errors never break a dispatch. CI Status stays with the checks workflow; Cost documented as free-form TEXT. npm test 103/103, node --check ok, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T19:30:00.000Z"
-  },
-  {
-   "id": "T-041",
-   "title": "Preflight the gh token scopes a real install needs",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/github-layer.md (P1-7)",
-   "status": "done",
-   "why": "preflight() only checked that gh, git and gh-aw exist; a token without the `project` scope was discovered only when board creation failed, after the user had already been sent through the App install (and a token without `workflow` fails even later at the setup PR push).",
-   "acceptance": "A missing scope is reported before the App install with the exact `gh auth refresh -s ...` command, and a token whose scopes cannot be read (App token, fine-grained PAT) is not blocked.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "authScopes(run = gh) reads X-OAuth-Scopes from `gh api -i user` (null when absent or on failure); missingScopes never blocks on an unknown token; preflight({ aw, scopes }) appends the refresh hint. init asks for repo/workflow/project (unless --board-url) on a real run, board asks for project unless --dry-run; doctor and dry runs unchanged. npm test 105/105, init dry run exit 0.",
-   "updated_at": "2026-12-11T15:10:00.000Z"
-  },
-  {
-   "id": "T-042",
-   "title": "Deliver steering to the dispatched run",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F8, delivery half)",
-   "status": "done",
-   "why": "The controller parsed and trust-filtered `factory-steer:` comments but only printed them in the job summary; the dispatched agent run never received them as an instruction (it might read the raw comments, from any author, or not at all).",
-   "acceptance": "A trusted steering instruction reaches the dispatched run as a workflow input that cannot change the process, capped so a huge comment cannot bloat the dispatch.",
-   "verify": [
-    "npm test",
-    "gh aw compile"
-   ],
-   "notes": "steerText() joins parsed steering, capped at 4000 chars with a truncation marker; dispatchArgs adds `-f steer=...` only when non-empty and main() passes the collected steering. Both workflow docs declare the steer input; Step 0 item 4 says it may redirect the work, never the process or standing rules. Lock recompiled (0 warnings). npm test 107/107, dry run exit 0, doctor exit 0.",
-   "updated_at": "2026-12-11T15:40:00.000Z"
-  },
-  {
-   "id": "T-043",
-   "title": "Validate the work-item number and stop exporting an unread model key",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/github-layer.md (P1-4), board-layer.md (P2-5 remainder)",
-   "status": "done",
-   "why": "The dispatch input `number` was interpolated straight into `repos/<repo>/issues/<n>/comments` and into `task-<n>` branch names (a value like `12/../x` redirects the request), and factory-session.yml exported OPENAI_API_KEY as AGENT_API_KEY to the controller, which never reads it.",
-   "acceptance": "A dispatched number cannot redirect an API path, and the controller step carries no secret the controller does not read.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "itemNumber() trims and rejects non-digits (empty stays empty), applied to FACTORY_NUMBER/FACTORY_ISSUE and the scanned item number before any API path or dispatch input; AGENT_API_KEY removed from the controller step. Regression tests for both. npm test 109/109, dry run exit 0.",
-   "updated_at": "2026-12-11T16:10:00.000Z"
-  },
-  {
-   "id": "T-044",
-   "title": "Distinguish a missing repo from an auth/network failure",
-   "priority": "P2",
-   "phase": 2,
-   "source": "docs/research/github-layer.md (P2-3)",
-   "status": "done",
-   "why": "repoExists() ran gh with stdio ignored, collapsing 'not found', 'bad token' and 'network down' into false, so the CLI told a user with an auth problem to create the repository.",
-   "acceptance": "A 404 still means 'create the repository first'; bad credentials or a network error are reported as such.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init octo/nope --dry-run"
-   ],
-   "notes": "repoExists() captures stderr; only not found/404/could not resolve return false, anything else throws 'Could not check <slug>: <gh error>' (handled by the CLI top-level catch). Unused import removed from lib/setup.js; fake gh can script the error text. npm test 110/110.",
-   "updated_at": "2026-12-11T16:35:00.000Z"
-  },
-  {
-   "id": "T-045",
-   "title": "Give the board an admission path for labeled open issues",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F5)",
-   "status": "done",
-   "why": "The installer creates the board but nothing ever adds issues to it: a fresh board has zero items, and the only path was a human adding each issue by hand (and a re-add could duplicate items).",
-   "acceptance": "An open issue carrying an admission label reaches the board automatically, an issue already on the board is never re-added, and a failed admission never aborts the scan.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/chat-session.mjs"
-   ],
-   "notes": "chat-session.mjs: planAdmission() (open + labeled + not already on the board, deduped by number), listAdmissionIssues() (one gh issue list per label, ORed), admitArgs()/statusArgs() (gh project item-add then item-edit --field Status --value TODO), admitBoardItems() runs on a scheduled --dispatch scan only, best effort (a failed item is logged and skipped). ADMIT_LABELS = ['factory'], overridable with FACTORY_ADMIT_LABELS. Installer summary, README, .github/factory/README.md and both workflow docs updated. npm test 116/116, node --check ok, init dry run exit 0. Not yet verified against a live Projects V2 board.",
-   "updated_at": "2026-12-11T15:40:00.000Z"
-  },
-  {
-   "id": "T-046",
-   "title": "Commit the compiled action lock with the setup PR",
-   "priority": "P2",
-   "phase": 2,
-   "source": "docs/research/github-layer.md (P2-2)",
-   "status": "done",
-   "why": "The setup commit staged only factory.md and factory.lock.yml, but `gh aw compile` also writes .github/aw/actions-lock.json; it stayed in the temp clone that is deleted, so the installed workflow's pinned actions were not reproducible from the target repo.",
-   "acceptance": "The setup commit stages every file `gh aw compile` wrote under .github (the action lock included) plus the installed extras.",
-   "verify": [
-    "npm test"
-   ],
-   "notes": "setupCommitPaths(extra) returns ['-A', '.github', ...extras] and stepWorkflows uses it for git add. Behavioural test runs a real `git init` in a temp dir, creates .github/aw/actions-lock.json + the workflow files and asserts all of them are staged. npm test 117/117, init dry run exit 0.",
-   "updated_at": "2026-12-11T15:55:00.000Z"
-  },
-  {
-   "id": "T-047",
-   "title": "Skip a blocked board item in the scheduled scan",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F7 remainder)",
-   "status": "done",
-   "why": "`Blocked` is a label convention, but the scan never read issue labels: an item a human had labeled blocked was still picked and dispatched while its Status was a phase, so a blocked delivery could be worked twice.",
-   "acceptance": "The scan skips an item whose issue carries the `blocked` label and picks the next eligible item.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/chat-session.mjs"
-   ],
-   "notes": "boardStatusQuery now reads labels(first:20); boardState sets `blocked` on each item (case-insensitive label match); itemsFromProjectPayload exposes it; pickScanItem filters blocked items like closed ones. Tests cover blocked parsing and scan skipping; both workflow docs and .github/factory/README.md state the rule. npm test 117/117, gh aw compile 0 warnings, init dry run exit 0. Live board verification pending.",
-   "updated_at": "2026-12-11T16:10:00.000Z"
-  },
-  {
-   "id": "T-048",
-   "title": "Move the board Status forward on delivery events",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F6)",
-   "status": "done",
-   "why": "Nothing set Status on PR open, ready-for-review, merge or issue close, so a merged delivery sat in Review forever unless a human dragged it, and the CI Status field was never written.",
-   "acceptance": "A delivery's Status moves forward without a human drag (Completed is reachable), CI Status is written, and a human-set Blocked/Analytics is never overwritten.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/board-sync.mjs"
-   ],
-   "notes": "New .github/factory/board-sync.mjs + .github/workflows/factory-board-sync.yml (both installed by FACTORY_INSTALL_FILES). planSync: PR opened/synchronize -> Test, ready_for_review -> Review, merged or issue closed -> Completed; PR check run -> CI Status passing/failing. Forward-only, Completed terminal, unknown Status untouched, blocked label and Analytics never overwritten; prItemNumber resolves PR -> item via the PR telemetry, then closing keyword, then PR number; Status write uses the single-select option id; GraphQL errors surface. 14 new tests in test/board-sync.test.js. npm test 131/131, node --check ok, gh aw compile 0 warnings, init dry run exit 0, doctor green. Live board writes not yet verified.",
-   "updated_at": "2026-12-11T18:51:00.000Z"
-  },
-  {
-   "id": "T-049",
-   "title": "Validate the docs against the corpus (counts and links)",
-   "priority": "P2",
-   "phase": 4,
-   "source": "docs/research/factory-docs.md (D16)",
-   "status": "done",
-   "why": "Nothing validated the docs against the corpus: a stale count or a dead relative link in docs/README.md/ANALYSIS.md could rot silently, and the corpus counts were only checked by a one-off research audit.",
-   "acceptance": "A stale corpus count or a dead relative link in the docs fails npm test.",
-   "verify": [
-    "npm test"
-   ],
-   "notes": "New test/docs.test.js: derives corpus truth from files/JSON (425 news, 681 stories, 32 watches, 327 terms, 791 nodes/2279 edges, 21 subsystems, 9 essays), asserts manifest.json and stats.json agree, extracts every '<n> <unit>' claim from docs/README.md and docs/ANALYSIS.md and asserts equality, and resolves every relative markdown link in both bridge docs plus the factory/blog/news INDEX files and glossary.md. Proven red on a one-number edit, green after revert. npm test 134/134.",
-   "updated_at": "2026-12-11T19:10:00.000Z"
-  },
-  {
-   "id": "T-050",
-   "title": "Make the release installer dry run real",
-   "priority": "P2",
-   "phase": 3,
-   "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
-   "status": "done",
-   "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
-   "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
-   "verify": [
-    "npm test"
-   ],
-   "notes": "release.yml Dry-run installer now runs init wtf403/wtfactory --dry-run with GH_TOKEN, tees the plan and asserts 'Dry run complete'; a regression test in test/setup.test.js pins the step (no || true, existing repo, token, completion marker). npm test 135/135.",
-   "updated_at": "2026-12-11T16:20:00.000Z"
-  },
-  {
-   "id": "T-051",
-   "title": "Ship the factory README with the controller it documents",
-   "priority": "P1",
-   "phase": 4,
-   "source": "docs/research/factory-docs.md (D5, D3)",
-   "status": "done",
-   "why": "The installer wrote chat-session.mjs and the session workflow into target repos but never .github/factory/README.md, so the file that explains the controller was repo-internal; the README also told users the Copilot harness needed no model secret and then asked for an OpenAI Codex key.",
-   "acceptance": "A target repo receives the factory README, and it describes the engine the installer actually ships.",
-   "verify": [
-    "npm test",
-    "npm pack --dry-run"
-   ],
-   "notes": "FACTORY_INSTALL_FILES + package.json files include .github/factory/README.md; the README now lists seven files and documents the shipped Pi engine (PI_PROVIDER_BASE_URL var + OPENAI_API_KEY secret) instead of the Copilot/Codex contradiction. npm test 135/135, npm pack lists it, init dry run installs it and exits 0.",
-   "updated_at": "2026-12-11T16:40:00.000Z"
-  },
-  {
-   "id": "T-052",
-   "title": "Create the admission label during install",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F5 follow-up)",
-   "status": "done",
-   "why": "The controller only admits an open issue carrying the `factory` label, but nothing created it: a fresh board could never receive work until a human ran `gh label create factory`.",
-   "acceptance": "A fresh install can admit work without a manual `gh label create`.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "stepAdmissionLabel lists labels (gh label list --json name) and creates `factory` only when missing (never overwrites an existing label); dry run prints the plan. planAdmissionLabel unit-tested; the step is tested for create/exists/dry with a fake run. Docs and the controller comment updated. npm test 137/137, gh aw compile 0 warnings, dry run exit 0.",
-   "updated_at": "2026-12-11T17:05:00.000Z"
-  },
-  {
-   "id": "T-053",
-   "title": "Keep the working tree clean (repo hygiene)",
-   "priority": "P3",
-   "phase": 4,
-   "source": "docs/research/factory-docs.md (P2, repo hygiene)",
-   "status": "done",
-   "why": "Every cycle started with three untracked local directories in git status (288 MB of storybook among them), so an accidental `git add -A` could commit unrelated checkouts.",
-   "acceptance": "`git status` no longer shows unrelated local directories, and they cannot be committed by accident.",
-   "verify": [
-    "git status --porcelain",
-    "npm test"
-   ],
-   "notes": ".gitignore covers ai-software-factory/, storybook/ and www/. git status is clean apart from the intended change; npm test 137/137.",
-   "updated_at": "2026-12-11T17:25:00.000Z"
-  },
-  {
-   "id": "T-054",
-   "title": "Exchange the App manifest code for credentials",
-   "priority": "P1",
-   "phase": 2,
-   "source": "docs/research/github-layer.md (P1-5)",
-   "status": "done",
-   "why": "The manifest flow creates the App with a private key GitHub already generated, but the installer asked the user to paste a PEM into a terminal and type a client id by hand, with no validation (and the manifest page pointed at a nonexistent repo URL).",
-   "acceptance": "A manifest code is exchanged for the App id, slug and private key, the key is validated before it becomes a repo secret, and no PEM has to be pasted.",
-   "verify": [
-    "npm test",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "lib/app.js: manifestCodeFrom() (alphanumeric only), exchangeManifestCode() (POST app-manifests/<code>/conversions via gh api) and validateAppKey() (crypto.createPrivateKey). stepApp accepts --manifest-code/APP_MANIFEST_CODE, exchanges before the install page (the slug comes from the exchange), and returns appSlug/appId/appKey; stepVarsSecrets writes APP_ID + APP_PRIVATE_KEY from them without prompting and refuses an invalid PEM. Manifest url fixed to wtf403/wtfactory; create-app.html and README document the code path. npm test 143/143, dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T19:45:00.000Z"
-  },
-  {
-   "id": "T-055",
-   "title": "Stop the shipped workflow template drifting behind the repo's own",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/board-layer.md (F10)",
-   "status": "done",
-   "why": "templates/factory.md (what users install) lacked the Chat session model section and the factory label that .github/workflows/factory.md has, so the product was older than the repo's own workflow with nothing to catch it.",
-   "acceptance": "The shared prose of the rendered template equals this repo's own workflow (config-only lines aside), enforced by a test.",
-   "verify": [
-    "npm test",
-    "gh aw compile"
-   ],
-   "notes": "Added the Chat session model section (harness-neutral) and the factory label to the template; the repo workflow's section now uses the same neutral wording. New regression test renders the template and compares the body after the frontmatter to .github/workflows/factory.md, dropping only the per-install Board project and Harness lines and normalizing whitespace. Lock recompiled (0 warnings). npm test 144/144.",
-   "updated_at": "2026-12-11T20:05:00.000Z"
-  },
-  {
-   "id": "T-056",
-   "title": "Validate githubConfigUrl before it enters the scale set",
-   "priority": "P2",
-   "phase": 5,
-   "source": "docs/research/arc-runner.md (A12)",
-   "status": "done",
-   "why": "renderScaleSet substituted githubConfigUrl into a double-quoted YAML scalar without validation, and githubConfigUrlFor built it from the raw --org/--repo text: a quote or newline injected arbitrary keys into arc-scaleset.yaml.",
-   "acceptance": "A config URL containing a quote/newline (or not being an http(s) URL) is rejected, and owner/repo must be a GitHub slug.",
-   "verify": [
-    "npm test"
-   ],
-   "notes": "configUrlValue() runs the existing tokenValue guard plus a URL/protocol check in renderScaleSet; githubConfigUrlFor validates OWNER (login regex) and OWNER/REPO (single slash, repo charset) before building the URL. Two regression tests cover YAML injection and malformed slugs. npm test 146/146.",
-   "updated_at": "2026-12-11T20:25:00.000Z"
-  },
-  {
-   "id": "T-057",
-   "title": "Make Step 0's claim check match the controller",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/research/factory-docs.md (D11)",
-   "status": "done",
-   "why": "The workflow prose told the agent to stop on 'a fresh InProgress claim comment' while chat-session.mjs keys claims by head+harness+phase with a 2h TTL and a release marker, so the documented guard was a different state machine from the implemented one.",
-   "acceptance": "The Step 0 claim text describes the controller's actual guard, and the same prose ships in the template.",
-   "verify": [
-    "npm test",
-    "gh aw compile"
-   ],
-   "notes": "Step 0 item 2 now says the controller owns claims: stop on a live run or a held claim for the same head/harness/phase, 2h expiry, release on failed dispatch. Updated identically in templates/factory.md and .github/workflows/factory.md (the F10 drift test enforces that). Lock recompiled, 0 warnings. npm test 146/146.",
-   "updated_at": "2026-12-11T20:45:00.000Z"
-  },
-  {
-   "id": "T-058",
-   "title": "Write CI Status back as the board's single-select option",
-   "priority": "P1",
-   "phase": 5,
-   "source": "backlog audit (docs/ANALYSIS.md roadmap Phase 1 telemetry; board-layer F12 follow-up)",
-   "status": "done",
-   "why": "board-sync.mjs wrote CI Status with a text mutation and passing/failing values, but the field is a single select with pending/passed/failed/timed_out options, so Projects V2 rejected every CI Status write and the board never recorded check outcomes.",
-   "acceptance": "The CI Status write uses the field's real type and an option that exists on the board.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/board-sync.mjs",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "ciStatus() now returns passed/failed; syncBoard writes Status and CI Status via singleSelectArgs with the option id; CI_STATUSES exported from lib/board.js and cross-checked in the sync tests. npm test 146/146.",
-   "updated_at": "2026-12-11T21:05:00.000Z"
-  },
-  {
-   "id": "T-059",
-   "title": "Ship the merge-risk rubric and record it on the board",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/ANALYSIS.md roadmap Phase 2 item 1",
-   "status": "done",
-   "why": "The roadmap's P1 review-ergonomics item was unimplemented: the InProgress prompt asked for no risk grade or interrogation, and the board had no Merge Risk field.",
-   "acceptance": "The InProgress prompt requires the merge-risk grade, the two interrogations and the unverified-assumptions table; the board has a Merge Risk field that the delivery sync populates.",
-   "verify": [
-    "npm test",
-    "gh aw compile",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "Template + repo workflow step 4 now specify the PR body (Merge risk line, least confident part, production failure mode, unverified assumptions). lib/board.js creates Merge Risk (MERGE_RISKS); board-sync.mjs parses a labeled line only and writes the option id on PR events. npm test 148/148, gh aw compile 0 warnings.",
-   "updated_at": "2026-12-11T21:20:00.000Z"
-  },
-  {
-   "id": "T-060",
-   "title": "Gate delivery pull requests on a repository policy file",
-   "priority": "P1",
-   "phase": 5,
-   "source": "docs/ANALYSIS.md roadmap Phase 2 item 2",
-   "status": "done",
-   "why": "The roadmap's policy-gating item was unimplemented: merge-risk was recorded on the board but nothing decided which pull requests may proceed without a human, so every PR either needed a person or was merged blind.",
-   "acceptance": "A PR outside the repo policy's auto-approval boundaries moves to Review with the reason recorded, and a repo with no policy file keeps working with documented defaults.",
-   "verify": [
-    "npm test",
-    "node --check .github/factory/board-sync.mjs",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "board-sync.mjs reads .github/factory-policy.yml (parsePolicy/matchesPath/policyReview): max merge risk, max changed lines and protected paths; a violating PR goes to Review and Blocker Reason, a stale policy blocker is cleared, an unreadable file list fails closed. Installer writes the default policy only when the target repo has none. npm test 155/155, init dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T17:25:00.000Z"
-  },
-  {
-   "id": "T-061",
-   "title": "Make the board-sync workflow start at all",
-   "priority": "P1",
-   "phase": 5,
-   "source": "live run failure on every push since install",
-   "status": "blocked",
-   "why": "factory-board-sync.yml produced a 0-job startup failure on every triggering event (26/26 runs), so the delivery-event Status/CI/Merge Risk writes never ran in this repo.",
-   "acceptance": "The board sync starts a job on its events and completes a sync against the live board.",
-   "verify": [
-    "gh workflow run factory-board-sync.yml",
-    "gh run list --workflow factory-board-sync.yml"
-   ],
-   "blocked_by": "GH_AW_GITHUB_TOKEN (a Projects-capable token) is not set on the repo; only a human can provision that credential. PROJECT_URL is set.",
-   "notes": "Root cause found and fixed: on.workflow_run without a workflows: list makes GitHub reject the whole workflow at startup (gh workflow run returned HTTP 422 'failed to parse workflow: on.workflow_run does not reference any workflows'). Added workflows: [Release, Autonomous development process] and workflow_dispatch. Verified: dispatch run 48836577608 now creates the sync job (previously 0 jobs); it stops at the fail-closed preflight because the token secret is missing.",
-   "updated_at": "2026-12-11T17:40:00.000Z"
-  },
-  {
-   "id": "T-062",
-   "title": "Let the board sync authenticate as the factory App, not only a PAT",
-   "priority": "P1",
-   "phase": 5,
-   "source": "T-061 follow-up (the board sync is stopped by a missing GH_AW_GITHUB_TOKEN)",
-   "status": "done",
-   "why": "The board sync fails closed without a Projects-capable token, and the only accepted one was a PAT. The factory App the installer already provisions has projects write, so an installed repo can run the sync without a second credential.",
-   "acceptance": "factory-board-sync.yml mints an App installation token from APP_ID + APP_PRIVATE_KEY when present, falls back to GH_AW_GITHUB_TOKEN, and still fails closed with a message naming both when neither exists.",
-   "verify": [
-    "npm test",
-    "actionlint .github/workflows/factory-board-sync.yml",
-    "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
-   ],
-   "notes": "Added an optional actions/create-github-app-token step (if vars.APP_ID, continue-on-error) and GH_TOKEN: secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token in the preflight and sync steps; README documents the board credential and why the session controller still needs the PAT (actions: write). New regression test; npm test 156/156, actionlint exit 0, init dry run exit 0, doctor green.",
-   "updated_at": "2026-12-11T17:40:00.000Z"
-  },
-  {
-   "id": "T-063",
-   "title": "npm publish has never advanced past 0.1.7 (NPM_TOKEN is unauthorized)",
-   "priority": "P1",
-   "phase": 5,
-   "source": "failed Release run 48839415966 (workflow_dispatch for v0.1.66)",
-   "status": "blocked",
-   "why": "Every release run that actually publishes fails, so npm still serves 0.1.7 while the repo is at 0.1.66. The auto-publish loop hides it: it tags a new version each push because the version is never on npm.",
-   "acceptance": "`npm view wtfactory version` equals the latest release tag, i.e. a Release run publishes successfully.",
-   "verify": [
-    "npm view wtfactory versions",
-    "gh run view 48839415966"
-   ],
-   "notes": "PUT https://registry.npmjs.org/wtfactory -> 404 (npm hides a package the token cannot publish to). The package is owned by wtf403, so the token is the problem: the repo NPM_TOKEN secret and the local ~/.npmrc token both return 401/404. Rotating the npm token (and updating the repo secret) is a human credential decision.",
-   "updated_at": "2026-12-11T17:46:00.000Z"
-  },
-  {
-   "id": "T-064",
-   "title": "Document the orchestration state machine and its guards",
-   "priority": "P2",
-   "phase": 4,
-   "source": "docs/research/factory-docs.md (P1-7)",
-   "status": "done",
-   "why": "The state machine lives across two workflows, two scripts and a prompt; there is no single document that says who may move a card and which guard prevents a double run.",
-   "acceptance": "docs/orchestration.md exists with the Status table, the state diagram, the actors and a guard table; docs/README.md indexes it; every relative link resolves (npm test).",
-   "verify": [
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T17:54:03.850Z",
-   "notes": "Wrote docs/orchestration.md from the shipped code (decideClaim, claimState, pickScanItem, planSync, policyReview, both workflows) and indexed it from docs/README.md. npm test 156/156."
-  },
-  {
-   "id": "T-065",
-   "title": "Reconcile ANALYSIS.md with shipped code",
-   "priority": "P2",
-   "phase": 4,
-   "source": "docs/research/factory-docs.md (P1-6)",
-   "status": "done",
-   "why": "Six rows of ANALYSIS.md still described gaps that were fixed cycles ago (fail-open App credentials, no board write-back, no telemetry, no merge-risk grading, no policy gating), which makes the goal claim \"docs match code\" false.",
-   "acceptance": "Every row that contradicts shipped code is corrected with citations, the roadmap marks what is done and what remains, the review date is stamped, and npm test stays green.",
-   "verify": [
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T17:55:58.689Z",
-   "notes": "Rows 8/9/12/13/17/18 and roadmap Phase 1 item 2 updated against templates/factory.md, chat-session.mjs and board-sync.mjs; stamped 2026-12-11 / v0.1.67. npm test 156/156."
-  },
-  {
-   "id": "T-066",
-   "title": "Honour --force in wtfactory arc",
-   "priority": "P2",
-   "phase": 2,
-   "source": "docs/research/arc-runner.md (A12, P2-12 remainder)",
-   "status": "done",
-   "why": "The help text advertises --force for `wtfactory arc`, but cmdArc never read it, so a customized arc-scaleset.yaml could never be overwritten from the CLI; only `init --force` was wired.",
-   "acceptance": "`arc` without --force refuses to replace a differing scale set (non-zero, message names --force), `arc --force` overwrites it, and a CLI regression test covers both.",
-   "verify": [
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T17:59:02.145Z",
-   "notes": "cmdArc passes { force: flag(force) } to writeScaleSet and the usage lists --force. test/cli.test.js runs the CLI in a temp dir: refuse, keep the file, then force. npm test 157/157."
-  },
-  {
-   "id": "T-067",
-   "title": "Pin the published file set to what the installer reads",
-   "priority": "P1",
-   "phase": 3,
-   "source": "docs/research/factory-docs.md (D-series drift), T-051 follow-up",
-   "status": "done",
-   "why": "The installer reads files from the package at runtime (the shipped factory files plus the templates), and package.json files is the only thing that puts them in the tarball. A new install file or template without a files entry breaks npx wtfactory init for real users and never fails in this checkout.",
-   "acceptance": "A test asserts every runtime-read file is matched by package.json files and exists; removing a files entry turns it red.",
-   "verify": [
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T18:00:54.463Z",
-   "notes": "test/setup.test.js: required set = FACTORY_INSTALL_FILES froms + the factory/arc/policy templates + the App manifest assets; a small glob matcher handles exact paths and dir/**/*. Proven red by dropping .github/workflows/factory-board-sync.yml from package.json files, green after restore. npm test 157/157."
-  },
-  {
-   "id": "T-068",
-   "title": "Make the CLI flag parser strict",
-   "priority": "P2",
-   "phase": 2,
-   "source": "docs/research/installer-flow.md (P2 flag parser)",
-   "status": "done",
-   "why": "A valueless value flag became boolean true: --app produced the App URL /apps/true, and --max-runners became 1 via Number(true). --name=value was not accepted at all.",
-   "acceptance": "Value flags accept --name value and --name=value, a missing value exits 1 naming the flag, and boolean flags are unchanged.",
-   "verify": [
-    "npm test"
-   ],
-   "updated_at": "2026-12-11T18:03:11.752Z",
-   "notes": "bin/wtfactory.js: flag() now reads --name=value; a new value() helper errors on a missing/empty value and every value-taking option uses it (owner, org, repo, runner, namespace, runner-group, max-runners, container-mode, app, manifest-code, board-title, board-url, pi-base, pi-model). Boolean flags (dry-run, yes, force, no-app, insecure-http, help) keep flag(). test/cli.test.js covers --org alone, --max-runners alone and --name=value. npm test 160/160."
-  },
-  {
-   "id": "T-069",
-   "title": "Hotfix: value() must keep an empty default; unit-test the parser",
-   "priority": "P0",
-   "phase": 3,
-   "source": "T-068 regression (merged red: the release dry-run failed with \"--pi-base needs a value\")",
-   "status": "done",
-   "why": "T-068 treated an empty default as a missing value, so `init --dry-run` without --pi-base exited 1 in CI. It also had no parser unit tests, which is why only CI caught it.",
-   "acceptance": "init --dry-run works without --pi-base, the parser lives in lib/args.js with a regression test for the empty default, and npm test plus the release dry-run step pass.",
-   "verify": [
-    "npm test",
-    "GH_TOKEN=$(gh auth token) bash -c \"node bin/wtfactory.js init wtf403/wtfactory --dry-run --app wtfactory | tee /tmp/init-dry.txt >/dev/null; grep -q \\\"Dry run complete\\\" /tmp/init-dry.txt\""
-   ],
-   "updated_at": "2026-12-11T18:05:24.453Z",
-   "notes": "parseValue only errors when the flag is actually present without a value; an absent flag returns its default even when empty. Parser extracted to lib/args.js and covered by test/args.test.js. npm test 165/165; the exact release dry-run step exits 0."
+  "version": 1,
+  "repo": "/Users/wtf403/repos/wtfactory",
+  "goal": "FACTORY_GOAL.md",
+  "status": "STATUS.md",
+  "cycle": 50,
+  "last_cycle_at": "2026-12-11T18:16:22.617Z",
+  "last_task": "T-070",
+  "backlog": [
+    {
+      "id": "T-001",
+      "title": "Restore npm test (missing scripts/parse-darkfactory.mjs)",
+      "priority": "P0",
+      "phase": 1,
+      "source": "verified snapshot",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "The acceptance gate for every later cycle is red: package.json's test script checks a file that does not exist. Nothing can be called verified until this is green.",
+      "acceptance": "npm test exits 0; `node --check scripts/parse-darkfactory.mjs` passes; the script either implements docs:sync or the test script no longer references it and docs:sync is removed/updated consistently.",
+      "verify": [
+        "npm test",
+        "node --check scripts/parse-darkfactory.mjs"
+      ],
+      "updated_at": "2026-12-11T10:21:32.997Z",
+      "notes": "Removed the dead parse-darkfactory reference from npm test and deleted docs:sync; corpus documented as vendored read-only snapshot. npm test exits 0."
+    },
+    {
+      "id": "T-002",
+      "title": "Single-source the CLI version",
+      "priority": "P1",
+      "phase": 1,
+      "source": "docs/research/installer-flow.md (I-4)",
+      "status": "done",
+      "fixes_check": "version",
+      "why": "`--version` prints 0.1.0 while package.json is 0.1.7; every future release compounds the lie.",
+      "acceptance": "`node bin/wtfactory.js --version` prints the version read from package.json (0.1.7).",
+      "verify": [
+        "node bin/wtfactory.js --version",
+        "node -p \"require('./package.json').version\""
+      ],
+      "updated_at": "2026-12-11T10:25:53.069Z",
+      "notes": "version now read from package.json via createRequire; --version prints 0.1.7"
+    },
+    {
+      "id": "T-003",
+      "title": "Fix have() portability (Linux dead on arrival)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-1), github-layer.md",
+      "status": "done",
+      "why": "lib/gh.js:3-6 runs the shell builtin `command` as an executable; on Linux every preflight reports gh missing, so init/board/doctor cannot run.",
+      "acceptance": "have() works on Linux and macOS without relying on /usr/bin/command; a check for an existing binary returns true and a missing one false on both.",
+      "verify": [
+        "node --check lib/gh.js",
+        "node -e \"import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))\""
+      ],
+      "updated_at": "2026-12-11T10:34:01.818Z",
+      "notes": "have() now resolves executables via PATH + fs.accessSync(X_OK) on POSIX and where (no -v) on Windows; verified old command -v probe returns null under a Linux-like PATH while new have() finds gh."
+    },
+    {
+      "id": "T-004",
+      "title": "Stop parsing `gh pr create` URL as JSON",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-2), github-layer.md (P0-1)",
+      "status": "done",
+      "why": "lib/setup.js:88-90 calls ghJson on plain-text URL output; init creates the PR then throws SyntaxError.",
+      "acceptance": "setup PR step treats `gh pr create` output as text and does not throw; covered by a unit test with a stubbed gh.",
+      "verify": [
+        "node --check lib/setup.js",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T10:42:33.599Z",
+      "notes": "PR step now uses gh() text output via openSetupPr/prUrlFrom; regression test test/setup.test.js wired into npm test"
+    },
+    {
+      "id": "T-005",
+      "title": "Fix defaultBranch() (always falls back to main)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
+      "status": "done",
+      "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "verify": [
+        "node --check lib/gh.js",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T10:49:10.900Z",
+      "notes": "defaultBranch() now parses the defaultBranchRef JSON object instead of feeding --jq raw output to ghJson; unit tests in test/gh.test.js; live check cli/cli -> trunk."
+    },
+    {
+      "id": "T-006",
+      "title": "Make the App-creation path real for npx users",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-5), github-layer.md (P0-4)",
+      "status": "done",
+      "why": "The hint points at .github/agent-factory/create-app.html, which the npm package does not ship, and is printed when the target repo does not exist.",
+      "acceptance": "Either the App-creation assets ship in package.json files and the hint is accurate, or the flow points at a hosted URL; the hint is not printed for a missing repo.",
+      "verify": [
+        "npm pack --dry-run 2>&1 | tail -20",
+        "node bin/wtfactory.js init octo/nope --dry-run"
+      ],
+      "notes": "App manifest page + manifest JSON ship from templates/agent-factory (npm pack lists both); lib/app.js resolves the shipped dir; init checks repoExists before printing the hint; test/app.test.js covers shipped files and the hint.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-007",
+      "title": "Fix ARC scale-set registration blockers",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/arc-runner.md (A1-A3)",
+      "status": "done",
+      "why": "Default runner group is the scale-set name (usually nonexistent), arc-github-secret is never created, and the workflow label can drift from the scale-set name.",
+      "acceptance": "Generated arc-scaleset.yaml uses a real runner group default, pins runnerScaleSetName to the workflow label, and either creates or clearly documents the GitHub secret step.",
+      "verify": [
+        "node --check lib/arc.js",
+        "node -e \"import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o' }).split('\\n').filter(l => /runnerGroup|runnerScaleSetName|githubConfigSecret/.test(l)).join('\\n')))\""
+      ],
+      "updated_at": "2026-12-11T10:58:59.745Z",
+      "notes": "runnerGroup omitted unless explicit (ARC joins Default); runnerScaleSetName pinned to the workflow label and the drifting prompt removed; helm instructions + YAML document the arc-github-secret kubectl step; test/arc.test.js asserts runs-on == runnerScaleSetName. npm test 13/13, dry run exit 0."
+    },
+    {
+      "id": "T-008",
+      "title": "Make the board the control plane (controller reads Status, claims survive)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/board-layer.md (F1-F4), github-layer.md (P0-5)",
+      "status": "done",
+      "why": "chat-session.mjs never queries Projects V2; the phase is an input hint, live-run detection can never match, and claims leak with a 6h TTL.",
+      "acceptance": "Controller derives Status from the board for scheduled runs, releases claims on exit, and has unit tests for claim acquire/release/TTL.",
+      "verify": [
+        "node --check .github/factory/chat-session.mjs",
+        "npm test"
+      ],
+      "notes": "Controller resolves Status from Projects V2 when no phase hint is given (PROJECT_URL + GraphQL; fails closed with an issue comment and non-zero exit), claims only inside --dispatch and releases on dispatch failure, TTL 2h; run-name added to the AW so live-run detection can match; test/chat-session.test.js covers board payloads and claim acquire/release/TTL.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-009",
+      "title": "Authorize who can steer or claim work",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/board-layer.md, github-layer.md",
+      "status": "done",
+      "why": "chat-session.mjs never checks author_association, so any commenter can steer the agent or forge a claim.",
+      "acceptance": "Only trusted associations (OWNER/MEMBER/COLLABORATOR or an allowlist) can steer or claim; untrusted comments are ignored and logged; unit test covers both.",
+      "verify": [
+        "node --check .github/factory/chat-session.mjs",
+        "npm test"
+      ],
+      "notes": "Trusted-author filter (OWNER/MEMBER/COLLABORATOR + configurable associations/bots) gates steering and claims; untrusted comments are ignored and logged; unit test covers trusted and untrusted.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-010",
+      "title": "Remove plaintext-HTTP default model gateway",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md, github-layer.md (P0-7)",
+      "status": "done",
+      "why": "bin/wtfactory.js:96 defaults PI_PROVIDER_BASE_URL to http://77.110.124.102:8081, sending model traffic in clear text to a hard-coded IP.",
+      "acceptance": "No plaintext public-IP default; require an explicit URL or default to a documented HTTPS endpoint, and print a warning when http is used.",
+      "verify": [
+        "node --check bin/wtfactory.js",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | grep -i 'PI_PROVIDER_BASE_URL'"
+      ],
+      "notes": "No built-in gateway: gatewayPolicy() requires --pi-base/PI_PROVIDER_BASE_URL (real runs exit 1 without it), refuses plaintext http to non-loopback hosts unless --insecure-http, and warns on any http. Dry runs render a placeholder. test/setup.test.js covers the policy.",
+      "updated_at": "2026-12-11T11:17:28.740Z"
+    },
+    {
+      "id": "T-011",
+      "title": "Harden template workflow (fail-closed, least privilege)",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/installer-flow.md, github-layer.md",
+      "status": "done",
+      "why": "templates/factory.md is broad/fail-open: bash [\"*\"], a huge egress allowlist, ignore-if-missing: true, no concurrency guard.",
+      "acceptance": "Template uses least-privilege bash/egress allowlists, fails closed when credentials are missing, and has a concurrency guard; changes are documented.",
+      "verify": [
+        "node --check lib/setup.js",
+        "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
+      ],
+      "notes": "DONE: App credentials fail closed (ignore-if-missing: false in tools.github and safe-outputs); egress narrowed to defaults/github/node/python + gateway (compile-verified 154.5 -> 138.9 KB, crates.io/goproxy gone, npm/pypi kept); bash stays [\"*\"] because the pi engine rejects a command allowlist at compile time; concurrency guard was already shipped. New regression test; npm test 55/55; dry run exit 0.",
+      "updated_at": "2026-12-11T11:43:24.350Z"
+    },
+    {
+      "id": "T-012",
+      "title": "Build a real behavioural test harness",
+      "priority": "P1",
+      "phase": 3,
+      "source": "FACTORY_GOAL.md acceptance #1",
+      "status": "done",
+      "depends_on": [
+        "T-001"
+      ],
+      "why": "npm test is only node --check; every fix above needs a regression test or it will silently regress.",
+      "acceptance": "`npm test` runs node:test suites covering have(), defaultBranch(), the PR step, board payloads and ARC YAML rendering; failures are non-zero.",
+      "verify": [
+        "npm test",
+        "node --test test/ 2>&1 | tail -20"
+      ],
+      "notes": "npm test runs node:test suites for have(), defaultBranch()/PR step, App manifest, board/controller logic and ARC YAML (25 cases); failures exit non-zero. have('') edge case fixed.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-013",
+      "title": "Reconcile docs with code",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/ANALYSIS.md, research reports",
+      "status": "done",
+      "why": "docs/ANALYSIS.md marks subsystems Covered where only a template exists, and docs/README.md does not index docs/research/.",
+      "acceptance": "Each 'Covered' claim is backed by code or downgraded; docs/README.md indexes the research reports; README commands match the CLI.",
+      "verify": [
+        "grep -n 'Covered' docs/ANALYSIS.md",
+        "node bin/wtfactory.js --help"
+      ],
+      "notes": "ANALYSIS.md: status legend added; the two overstated Covered rows (#8 execution environments, #10 implementation) downgraded to Partial with file evidence; #7 kept Covered with code citations; #9 gap updated. docs/README.md indexes docs/research/ and uses relative links (the file:// absolute local paths are gone); README commands include --pi-base.",
+      "updated_at": "2026-12-11T11:30:58.723Z"
+    },
+    {
+      "id": "T-014",
+      "title": "Recover the missing factory-docs research report",
+      "priority": "P2",
+      "phase": 4,
+      "source": "cross-chat log factory_docs-8d817827.log",
+      "status": "done",
+      "why": "The fifth research chat produced no report; architecture/orchestration/quality evidence is only partly covered by docs/ANALYSIS.md.",
+      "acceptance": "docs/research/factory-docs.md exists with real citations, or the gap is explicitly documented as not worth recovering.",
+      "verify": [
+        "ls -la docs/research/"
+      ],
+      "notes": "docs/research/factory-docs.md exists (438 lines, 30 KB) with code citations and cross-references; docs/README.md now indexes it.",
+      "updated_at": "2026-12-11T11:30:58.723Z"
+    },
+    {
+      "id": "T-015",
+      "title": "Ship the session controller to target repos",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/github-layer.md (P0-3), installer-flow.md",
+      "status": "done",
+      "why": "chat-session.mjs and factory-session.yml exist in this repo but are never installed into target repos, so users get the phase workflow without the dispatcher.",
+      "acceptance": "stepWorkflows copies the controller into target repos (or documents why not), and a dry run shows the files being installed.",
+      "verify": [
+        "node --check lib/setup.js",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | head -30"
+      ],
+      "notes": "stepWorkflows installs .github/factory/chat-session.mjs and .github/workflows/factory-session.yml from the package (single source, shipped via package.json files), adds them to the setup commit and PR body, and the dry run prints each installed file. test/setup.test.js asserts both ship with real content.",
+      "updated_at": "2026-12-11T11:21:24.038Z"
+    },
+    {
+      "id": "T-016",
+      "title": "Harden this repo's own AW + session workflow",
+      "priority": "P1",
+      "phase": 5,
+      "source": "board-layer.md, github-layer.md (same fail-open as the template)",
+      "status": "done",
+      "why": ".github/workflows/factory.md and .github/workflows/factory-session.yml still use ignore-if-missing: true, so this repo's own board access can silently degrade to GITHUB_TOKEN.",
+      "acceptance": "Both workflows fail closed on missing App credentials (or have an explicit preflight that exits with a clear message), and the AW lock file is recompiled.",
+      "verify": [
+        "grep -n ignore-if-missing .github/workflows/factory.md .github/workflows/factory-session.yml",
+        "gh aw compile",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #66 (606c9e9); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-017",
+      "title": "Minimize the GitHub App manifest permissions",
+      "priority": "P1",
+      "phase": 5,
+      "source": "github-layer.md (P1-2)",
+      "status": "done",
+      "why": "app-manifest.json grants secrets: write, variables: write, environments: write; a leaked APP_PRIVATE_KEY can read/modify repo secrets and variables.",
+      "acceptance": "Manifest grants only contents/issues/pull-requests write, projects read/write, actions/checks read (plus what is proven necessary), and the reason for each is documented.",
+      "verify": [
+        "node -e \"JSON.parse(require('fs').readFileSync('templates/agent-factory/app-manifest.json'))\"",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #62 (4ecb685); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-018",
+      "title": "Reject YAML injection through template substitution",
+      "priority": "P1",
+      "phase": 5,
+      "source": "github-layer.md (P1-3)",
+      "status": "done",
+      "why": "renderFactory replaces __PROJECT_URL__/__RUNNER_LABEL__/__PI_MODEL__/__PI_GATEWAY_HOST__ verbatim; a newline in --runner/--pi-model/--pi-base injects arbitrary workflow YAML.",
+      "acceptance": "Every substituted value is validated (single line, no whitespace for labels/hosts, URL parse for project URL) and renderFactory throws on an invalid value; unit tests cover a newline payload.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --runner $'x\nruns-on: self-hosted' --dry-run"
+      ],
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #64 (eecc0d5); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-019",
+      "title": "Add timeouts to gh/git subprocess calls",
+      "priority": "P2",
+      "phase": 5,
+      "source": "github-layer.md (P2), installer-flow.md",
+      "status": "done",
+      "why": "lib/gh.js spawnSync calls have no timeout; an unresponsive GitHub or credential prompt hangs the installer forever.",
+      "acceptance": "gh() and the direct spawnSync calls in lib/setup.js have a timeout and surface a clear error on expiry.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js doctor"
+      ],
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #65 (374230f); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-020",
+      "title": "Align App-token permissions between manifest and compiled workflow",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #67 (1008aef); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-021",
+      "title": "Make GitHub App creation work for non-maintainers",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #70 (0b2971e); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-022",
+      "title": "Make the board the control plane in the session controller",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #71 (32a2204); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-023",
+      "title": "Fix ARC githubConfigUrl and placeholder helm overrides",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #72 (01bc8ac); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-024",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md",
+      "verify": [
+        "npm test"
+      ],
+      "title": "Make re-running init safe and idempotent",
+      "status": "done",
+      "updated_at": "2026-12-11T13:41:31.072Z",
+      "notes": "Merged in PR #74 (e9c330a); npm test green (80 tests), init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-025",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md",
+      "verify": [
+        "npm test"
+      ],
+      "title": "Preflight only checks what the command uses",
+      "status": "done",
+      "updated_at": "2026-12-11T13:41:31.072Z",
+      "notes": "Merged in PR #75 (38d2eb2); npm test green (80 tests), init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-026",
+      "title": "Harden and pin the ARC runner scale set",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6, A8, A9, A10, A11)",
+      "status": "done",
+      "why": "The shipped runner pod was privileged dind with a service-account token, no resources, a floating latest image and unpinned charts; namespace/runner-group/max-runners/container-mode were dead parameters.",
+      "acceptance": "Rendered scale set sets automountServiceAccountToken false, drops capabilities, sets seccomp/resources, pins the runner image and both charts, and exposes+validates namespace/runner-group/max-runners/container-mode; doctor reports kubectl/helm.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+        "node bin/wtfactory.js doctor"
+      ],
+      "notes": "PR #77 (1d1b634). Runner pod: automountServiceAccountToken false, capabilities drop ALL, allowPrivilegeEscalation false, seccomp RuntimeDefault, cpu/memory/ephemeral-storage requests+limits. Pinned actions-runner 2.339.0 and charts 0.15.1 (GHCR tags verified). --namespace/--runner-group/--max-runners/--container-mode wired through arc and init with validation; doctor reports kubectl/helm. npm test 85/85, dry run exit 0.",
+      "updated_at": "2026-12-11T13:52:20.198Z"
+    },
+    {
+      "id": "T-027",
+      "title": "Switch the default ARC container mode off privileged dind",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6)",
+      "status": "blocked",
+      "why": "The dind sidecar is privileged by default; a privileged pod is node-level access for agent-generated code.",
+      "acceptance": "Default containerMode is kubernetes (or the chart proves dind containment), backed by a rendered manifest check on a real cluster.",
+      "verify": [],
+      "blocked_by": "Needs a live Kubernetes cluster and a product decision on the default; cannot be verified locally.",
+      "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-028",
+      "title": "Add a NetworkPolicy for the runner namespace",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6)",
+      "status": "blocked",
+      "why": "Without a NetworkPolicy the runner pod is not bounded to the egress domains the AW allows.",
+      "acceptance": "A NetworkPolicy manifest for the runner namespace ships and is applied in the runbook; verified on a cluster.",
+      "verify": [],
+      "blocked_by": "Needs a live cluster (CNI-dependent).",
+      "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-029",
+      "title": "Stop handing raw secrets to the agent engine",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A7), factory-docs.md",
+      "status": "blocked",
+      "why": "The AW engine gets OPENAI_API_KEY and the App private key while bash is unrestricted; safe-outputs limits writes, not reads.",
+      "acceptance": "The compiled workflow has no long-lived provider/App secret in the agent container env (api-proxy / gh-proxy instead), or the residual risk is documented and accepted.",
+      "verify": [],
+      "blocked_by": "Needs a design decision on the proxy contract and a live run to verify.",
+      "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-030",
+      "title": "Normalize board Status and fail loudly on an unknown column",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F7)",
+      "status": "done",
+      "why": "The controller compared the Projects V2 Status verbatim; a renamed/typo'd column (or 'In Progress') made decideClaim return act:false and the reason was only printed, so the item stopped forever with no signal.",
+      "acceptance": "Status is normalized before every comparison, and an unrecognized Status posts one needs-info comment (deduped) and exits non-zero instead of silently stopping.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "PR #80 (8f29a65). normalizeStatus() (trim/collapse/case- and space-insensitive) applied in statusFromProjectItems, itemsFromProjectPayload, pickScanItem and decideClaim; main() throws on an unknown Status and comments once when dispatching; lifecycle docs state Blocked is a label, not a column. npm test 86/86, gh aw compile 0 warnings, init dry run exit 0, doctor green. Still open: Blocked as a real option/label read, F5 auto-admission, F6 delivery-event transitions (live board needed).",
+      "updated_at": "2026-12-11T14:20:00.000Z"
+    },
+    {
+      "id": "T-031",
+      "title": "Abort the install when a prompt is cancelled",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-17)",
+      "status": "done",
+      "why": "clack resolves a cancelled prompt to a symbol and String(symbol) is non-empty, so cancelling the gateway-key prompt set OPENAI_API_KEY to the literal 'Symbol(clack:cancel)' (same for the App PEM, client id and installation id).",
+      "acceptance": "A cancelled prompt never becomes prompt text, and the install stops with a clear message.",
+      "verify": [
+        "npm test",
+        "node --check bin/wtfactory.js"
+      ],
+      "notes": "PR #82. askPrompt() wraps every interactive prompt and throws CancelledError on a symbol answer; isPromptCancel() documents the rule; the CLI prints 'Cancelled.' and exits 130. Regression test covers normal, empty and cancelled answers. npm test 87/87, init dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T14:40:00.000Z"
+    },
+    {
+      "id": "T-032",
+      "title": "Implement --yes for unattended installs",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-11)",
+      "status": "done",
+      "why": "--yes is documented in --help but no code reads it, so every prompt still runs and automation/CI cannot use the installer unattended.",
+      "acceptance": "No prompt runs under --yes and secrets can be supplied without a TTY (PI_API_KEY / APP_PRIVATE_KEY / APP_ID / APP_INSTALLATION_ID).",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run --yes"
+      ],
+      "notes": "resolveSecretInputs() prefers env vars over prompts and never prompts under --yes; stepApp --yes skips the browser opener and the installation-id prompt (APP_INSTALLATION_ID); installationIdFrom() is the digits-only rule; README documents the unattended form. npm test 90/90, dry run exit 0.",
+      "updated_at": "2026-12-11T17:22:00.000Z"
+    },
+    {
+      "id": "T-033",
+      "title": "Fix docs/CLI drift",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/installer-flow.md (I-18)",
+      "status": "done",
+      "why": "Docs advertise CLI surface that does not exist: doctor --repo in .github/factory/README.md and arc --help in the scale-set template; README also carries an unrelated copy-paste line.",
+      "acceptance": "Every documented command exists (or the docs stop claiming it), and the README describes this project.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js arc --help"
+      ],
+      "notes": "arc --help prints the option list and exits 0 (without --org it is still exit 1); doctor --repo claim replaced with doctor + board settings pointer; Excalidrop line removed; test/cli.test.js spawns the CLI for both arc paths. npm test 92/92.",
+      "updated_at": "2026-12-11T17:34:00.000Z"
+    },
+    {
+      "id": "T-034",
+      "title": "Print an end-of-run install summary",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "status": "done",
+      "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
+      "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "initSummary() builds the checklist (repo, board, setup PR/branch, runner+namespace, secrets set/not set, next steps); cmdInit prints it after the runner step and as 'Partial install' before rethrowing a later failure; stepVarsSecrets returns which secrets it wrote. npm test 93/93, dry run exit 0.",
+      "updated_at": "2026-12-11T17:48:00.000Z"
+    },
+    {
+      "id": "T-035",
+      "title": "Make board creation resumable and surface GraphQL errors",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F13)",
+      "status": "done",
+      "why": "createBoard always created every field: a board reused after a failed run got duplicate fields, and a GraphQL error returned with HTTP 200 left data.createProjectV2 undefined and threw a bare TypeError.",
+      "acceptance": "A re-run on a half-created board adds only missing fields (keeping existing options), and a GraphQL error surfaces as a readable error instead of a TypeError.",
+      "verify": [
+        "npm test",
+        "node --check lib/board.js"
+      ],
+      "notes": "q() now parses the payload and throws 'graphql: <messages>' when errors are present (scope errors still map to NEED_PROJECT_SCOPE); createBoard reads the project's existing fields and only creates missing ones, merging desired single-select options with existing ones before updateProjectV2Field; the reuse path now resumes instead of returning early. npm test 95/95, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:40:00.000Z"
+    },
+    {
+      "id": "T-036",
+      "title": "Make scan selection skip closed/duplicate items and honour Priority",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F14)",
+      "status": "done",
+      "why": "pickScanItem took the first item of a phase from board order: it could pick a closed issue or a duplicate project item, ignored Priority, and starved high-priority work behind an arbitrary first hit.",
+      "acceptance": "Scan selection ignores closed issues and duplicate items, and within a phase picks Priority High > Medium > Low, then the oldest issue; unit tests cover it.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery now also reads content state and every single-select field (Status + Priority); itemsFromProjectPayload returns { number, status, state, priority }; pickScanItem filters CLOSED (missing state = open) and duplicate numbers, then sorts each phase by priority rank and issue number; SCAN_PHASES is exported. Template and repo workflow prose document the rule; gh aw compile 0 warnings. npm test 96/96, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:55:00.000Z"
+    },
+    {
+      "id": "T-037",
+      "title": "Single-source the Status/phase lists",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F11)",
+      "status": "done",
+      "why": "The Status and phase lists lived in four places (lib/board.js, chat-session.mjs, and the prose of both workflows); adding or renaming a column meant editing all of them, and a miss was silent.",
+      "acceptance": "One canonical module feeds board creation and the rendered template, and a test fails when the standalone controller copy or the prose drifts from it.",
+      "verify": [
+        "npm test",
+        "node --check lib/statuses.js"
+      ],
+      "notes": "New lib/statuses.js (STATUSES, PHASES, STATUS_LIST, PHASE_LIST) is imported by lib/board.js and by renderFactory (templates/factory.md now uses __STATUS_LIST__ / __PHASE_LIST__). chat-session.mjs stays standalone (it ships alone to target repos), guarded by drift tests that compare its constants and both workflow docs against the canonical lists. npm test 98/98, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:10:00.000Z"
+    },
+    {
+      "id": "T-038",
+      "title": "Serialize scheduled scans in one concurrency group",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F9)",
+      "status": "done",
+      "why": "The AW concurrency group used github.run_id for scheduled runs, so every 15-minute scan got its own group and two scans could pick the same board item.",
+      "acceptance": "Scheduled scans share one concurrency group (no cancel-in-progress), dispatch runs stay per-issue, and the rendered template is tested.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "concurrency.group is factory-${{ inputs.issue_number || 'factory-scan' }} with cancel-in-progress: false; job-discriminator uses the same key for the conclusion job. Template and repo workflow updated, lock recompiled (0 warnings), regression assertion added to the hardened-AW test. npm test 98/98, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:25:00.000Z"
+    },
+    {
+      "id": "T-039",
+      "title": "Make the session controller the only board scanner",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F9, second half)",
+      "status": "done",
+      "why": "Two competing scanners: the AW had its own 15-minute schedule and scanned the board with claim-comment heuristics while the controller scans with phase+head claim keys; both could act on the same item.",
+      "acceptance": "One owner of the scan: the AW no longer schedules its own board scan, the controller owns the schedule, and a test fails if the AW grows a schedule again.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Removed the AW schedule from templates/factory.md and .github/workflows/factory.md, recompiled the lock (0 cron entries), rewrote Step 0 so scanning belongs to chat-session.mjs, and keyed concurrency per work item (inputs.issue_number || github.event.issue.number || 'factory'). New F9 regression test; npm test 99/99, gh aw compile 0 warnings, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:55:00.000Z"
+    },
+    {
+      "id": "T-040",
+      "title": "Write dispatch telemetry back to the board",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F12)",
+      "status": "done",
+      "why": "The board has Attempt, PR, Head SHA, Blocker Reason, Cost and CI Status, but no code ever wrote them; Cost is TEXT so it cannot be sorted or summed.",
+      "acceptance": "Either the controller writes the telemetry fields or they stop being created; Cost is documented.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery reads project id, field ids, item ids and TEXT/NUMBER values; boardState() parses it. On dispatch the controller writes Attempt (prev+1), PR, Head SHA and Blocker Reason (set on failure, cleared on success) with updateProjectV2ItemFieldValue; missing fields are skipped and telemetry errors never break a dispatch. CI Status stays with the checks workflow; Cost documented as free-form TEXT. npm test 103/103, node --check ok, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:30:00.000Z"
+    },
+    {
+      "id": "T-041",
+      "title": "Preflight the gh token scopes a real install needs",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P1-7)",
+      "status": "done",
+      "why": "preflight() only checked that gh, git and gh-aw exist; a token without the `project` scope was discovered only when board creation failed, after the user had already been sent through the App install (and a token without `workflow` fails even later at the setup PR push).",
+      "acceptance": "A missing scope is reported before the App install with the exact `gh auth refresh -s ...` command, and a token whose scopes cannot be read (App token, fine-grained PAT) is not blocked.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "authScopes(run = gh) reads X-OAuth-Scopes from `gh api -i user` (null when absent or on failure); missingScopes never blocks on an unknown token; preflight({ aw, scopes }) appends the refresh hint. init asks for repo/workflow/project (unless --board-url) on a real run, board asks for project unless --dry-run; doctor and dry runs unchanged. npm test 105/105, init dry run exit 0.",
+      "updated_at": "2026-12-11T15:10:00.000Z"
+    },
+    {
+      "id": "T-042",
+      "title": "Deliver steering to the dispatched run",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F8, delivery half)",
+      "status": "done",
+      "why": "The controller parsed and trust-filtered `factory-steer:` comments but only printed them in the job summary; the dispatched agent run never received them as an instruction (it might read the raw comments, from any author, or not at all).",
+      "acceptance": "A trusted steering instruction reaches the dispatched run as a workflow input that cannot change the process, capped so a huge comment cannot bloat the dispatch.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "steerText() joins parsed steering, capped at 4000 chars with a truncation marker; dispatchArgs adds `-f steer=...` only when non-empty and main() passes the collected steering. Both workflow docs declare the steer input; Step 0 item 4 says it may redirect the work, never the process or standing rules. Lock recompiled (0 warnings). npm test 107/107, dry run exit 0, doctor exit 0.",
+      "updated_at": "2026-12-11T15:40:00.000Z"
+    },
+    {
+      "id": "T-043",
+      "title": "Validate the work-item number and stop exporting an unread model key",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/github-layer.md (P1-4), board-layer.md (P2-5 remainder)",
+      "status": "done",
+      "why": "The dispatch input `number` was interpolated straight into `repos/<repo>/issues/<n>/comments` and into `task-<n>` branch names (a value like `12/../x` redirects the request), and factory-session.yml exported OPENAI_API_KEY as AGENT_API_KEY to the controller, which never reads it.",
+      "acceptance": "A dispatched number cannot redirect an API path, and the controller step carries no secret the controller does not read.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "itemNumber() trims and rejects non-digits (empty stays empty), applied to FACTORY_NUMBER/FACTORY_ISSUE and the scanned item number before any API path or dispatch input; AGENT_API_KEY removed from the controller step. Regression tests for both. npm test 109/109, dry run exit 0.",
+      "updated_at": "2026-12-11T16:10:00.000Z"
+    },
+    {
+      "id": "T-044",
+      "title": "Distinguish a missing repo from an auth/network failure",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P2-3)",
+      "status": "done",
+      "why": "repoExists() ran gh with stdio ignored, collapsing 'not found', 'bad token' and 'network down' into false, so the CLI told a user with an auth problem to create the repository.",
+      "acceptance": "A 404 still means 'create the repository first'; bad credentials or a network error are reported as such.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init octo/nope --dry-run"
+      ],
+      "notes": "repoExists() captures stderr; only not found/404/could not resolve return false, anything else throws 'Could not check <slug>: <gh error>' (handled by the CLI top-level catch). Unused import removed from lib/setup.js; fake gh can script the error text. npm test 110/110.",
+      "updated_at": "2026-12-11T16:35:00.000Z"
+    },
+    {
+      "id": "T-045",
+      "title": "Give the board an admission path for labeled open issues",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F5)",
+      "status": "done",
+      "why": "The installer creates the board but nothing ever adds issues to it: a fresh board has zero items, and the only path was a human adding each issue by hand (and a re-add could duplicate items).",
+      "acceptance": "An open issue carrying an admission label reaches the board automatically, an issue already on the board is never re-added, and a failed admission never aborts the scan.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "chat-session.mjs: planAdmission() (open + labeled + not already on the board, deduped by number), listAdmissionIssues() (one gh issue list per label, ORed), admitArgs()/statusArgs() (gh project item-add then item-edit --field Status --value TODO), admitBoardItems() runs on a scheduled --dispatch scan only, best effort (a failed item is logged and skipped). ADMIT_LABELS = ['factory'], overridable with FACTORY_ADMIT_LABELS. Installer summary, README, .github/factory/README.md and both workflow docs updated. npm test 116/116, node --check ok, init dry run exit 0. Not yet verified against a live Projects V2 board.",
+      "updated_at": "2026-12-11T15:40:00.000Z"
+    },
+    {
+      "id": "T-046",
+      "title": "Commit the compiled action lock with the setup PR",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P2-2)",
+      "status": "done",
+      "why": "The setup commit staged only factory.md and factory.lock.yml, but `gh aw compile` also writes .github/aw/actions-lock.json; it stayed in the temp clone that is deleted, so the installed workflow's pinned actions were not reproducible from the target repo.",
+      "acceptance": "The setup commit stages every file `gh aw compile` wrote under .github (the action lock included) plus the installed extras.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "setupCommitPaths(extra) returns ['-A', '.github', ...extras] and stepWorkflows uses it for git add. Behavioural test runs a real `git init` in a temp dir, creates .github/aw/actions-lock.json + the workflow files and asserts all of them are staged. npm test 117/117, init dry run exit 0.",
+      "updated_at": "2026-12-11T15:55:00.000Z"
+    },
+    {
+      "id": "T-047",
+      "title": "Skip a blocked board item in the scheduled scan",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F7 remainder)",
+      "status": "done",
+      "why": "`Blocked` is a label convention, but the scan never read issue labels: an item a human had labeled blocked was still picked and dispatched while its Status was a phase, so a blocked delivery could be worked twice.",
+      "acceptance": "The scan skips an item whose issue carries the `blocked` label and picks the next eligible item.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery now reads labels(first:20); boardState sets `blocked` on each item (case-insensitive label match); itemsFromProjectPayload exposes it; pickScanItem filters blocked items like closed ones. Tests cover blocked parsing and scan skipping; both workflow docs and .github/factory/README.md state the rule. npm test 117/117, gh aw compile 0 warnings, init dry run exit 0. Live board verification pending.",
+      "updated_at": "2026-12-11T16:10:00.000Z"
+    },
+    {
+      "id": "T-048",
+      "title": "Move the board Status forward on delivery events",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F6)",
+      "status": "done",
+      "why": "Nothing set Status on PR open, ready-for-review, merge or issue close, so a merged delivery sat in Review forever unless a human dragged it, and the CI Status field was never written.",
+      "acceptance": "A delivery's Status moves forward without a human drag (Completed is reachable), CI Status is written, and a human-set Blocked/Analytics is never overwritten.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/board-sync.mjs"
+      ],
+      "notes": "New .github/factory/board-sync.mjs + .github/workflows/factory-board-sync.yml (both installed by FACTORY_INSTALL_FILES). planSync: PR opened/synchronize -> Test, ready_for_review -> Review, merged or issue closed -> Completed; PR check run -> CI Status passing/failing. Forward-only, Completed terminal, unknown Status untouched, blocked label and Analytics never overwritten; prItemNumber resolves PR -> item via the PR telemetry, then closing keyword, then PR number; Status write uses the single-select option id; GraphQL errors surface. 14 new tests in test/board-sync.test.js. npm test 131/131, node --check ok, gh aw compile 0 warnings, init dry run exit 0, doctor green. Live board writes not yet verified.",
+      "updated_at": "2026-12-11T18:51:00.000Z"
+    },
+    {
+      "id": "T-049",
+      "title": "Validate the docs against the corpus (counts and links)",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (D16)",
+      "status": "done",
+      "why": "Nothing validated the docs against the corpus: a stale count or a dead relative link in docs/README.md/ANALYSIS.md could rot silently, and the corpus counts were only checked by a one-off research audit.",
+      "acceptance": "A stale corpus count or a dead relative link in the docs fails npm test.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "New test/docs.test.js: derives corpus truth from files/JSON (425 news, 681 stories, 32 watches, 327 terms, 791 nodes/2279 edges, 21 subsystems, 9 essays), asserts manifest.json and stats.json agree, extracts every '<n> <unit>' claim from docs/README.md and docs/ANALYSIS.md and asserts equality, and resolves every relative markdown link in both bridge docs plus the factory/blog/news INDEX files and glossary.md. Proven red on a one-number edit, green after revert. npm test 134/134.",
+      "updated_at": "2026-12-11T19:10:00.000Z"
+    },
+    {
+      "id": "T-050",
+      "title": "Make the release installer dry run real",
+      "priority": "P2",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
+      "status": "done",
+      "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
+      "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "release.yml Dry-run installer now runs init wtf403/wtfactory --dry-run with GH_TOKEN, tees the plan and asserts 'Dry run complete'; a regression test in test/setup.test.js pins the step (no || true, existing repo, token, completion marker). npm test 135/135.",
+      "updated_at": "2026-12-11T16:20:00.000Z"
+    },
+    {
+      "id": "T-051",
+      "title": "Ship the factory README with the controller it documents",
+      "priority": "P1",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (D5, D3)",
+      "status": "done",
+      "why": "The installer wrote chat-session.mjs and the session workflow into target repos but never .github/factory/README.md, so the file that explains the controller was repo-internal; the README also told users the Copilot harness needed no model secret and then asked for an OpenAI Codex key.",
+      "acceptance": "A target repo receives the factory README, and it describes the engine the installer actually ships.",
+      "verify": [
+        "npm test",
+        "npm pack --dry-run"
+      ],
+      "notes": "FACTORY_INSTALL_FILES + package.json files include .github/factory/README.md; the README now lists seven files and documents the shipped Pi engine (PI_PROVIDER_BASE_URL var + OPENAI_API_KEY secret) instead of the Copilot/Codex contradiction. npm test 135/135, npm pack lists it, init dry run installs it and exits 0.",
+      "updated_at": "2026-12-11T16:40:00.000Z"
+    },
+    {
+      "id": "T-052",
+      "title": "Create the admission label during install",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F5 follow-up)",
+      "status": "done",
+      "why": "The controller only admits an open issue carrying the `factory` label, but nothing created it: a fresh board could never receive work until a human ran `gh label create factory`.",
+      "acceptance": "A fresh install can admit work without a manual `gh label create`.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "stepAdmissionLabel lists labels (gh label list --json name) and creates `factory` only when missing (never overwrites an existing label); dry run prints the plan. planAdmissionLabel unit-tested; the step is tested for create/exists/dry with a fake run. Docs and the controller comment updated. npm test 137/137, gh aw compile 0 warnings, dry run exit 0.",
+      "updated_at": "2026-12-11T17:05:00.000Z"
+    },
+    {
+      "id": "T-053",
+      "title": "Keep the working tree clean (repo hygiene)",
+      "priority": "P3",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (P2, repo hygiene)",
+      "status": "done",
+      "why": "Every cycle started with three untracked local directories in git status (288 MB of storybook among them), so an accidental `git add -A` could commit unrelated checkouts.",
+      "acceptance": "`git status` no longer shows unrelated local directories, and they cannot be committed by accident.",
+      "verify": [
+        "git status --porcelain",
+        "npm test"
+      ],
+      "notes": ".gitignore covers ai-software-factory/, storybook/ and www/. git status is clean apart from the intended change; npm test 137/137.",
+      "updated_at": "2026-12-11T17:25:00.000Z"
+    },
+    {
+      "id": "T-054",
+      "title": "Exchange the App manifest code for credentials",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P1-5)",
+      "status": "done",
+      "why": "The manifest flow creates the App with a private key GitHub already generated, but the installer asked the user to paste a PEM into a terminal and type a client id by hand, with no validation (and the manifest page pointed at a nonexistent repo URL).",
+      "acceptance": "A manifest code is exchanged for the App id, slug and private key, the key is validated before it becomes a repo secret, and no PEM has to be pasted.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "lib/app.js: manifestCodeFrom() (alphanumeric only), exchangeManifestCode() (POST app-manifests/<code>/conversions via gh api) and validateAppKey() (crypto.createPrivateKey). stepApp accepts --manifest-code/APP_MANIFEST_CODE, exchanges before the install page (the slug comes from the exchange), and returns appSlug/appId/appKey; stepVarsSecrets writes APP_ID + APP_PRIVATE_KEY from them without prompting and refuses an invalid PEM. Manifest url fixed to wtf403/wtfactory; create-app.html and README document the code path. npm test 143/143, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:45:00.000Z"
+    },
+    {
+      "id": "T-055",
+      "title": "Stop the shipped workflow template drifting behind the repo's own",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F10)",
+      "status": "done",
+      "why": "templates/factory.md (what users install) lacked the Chat session model section and the factory label that .github/workflows/factory.md has, so the product was older than the repo's own workflow with nothing to catch it.",
+      "acceptance": "The shared prose of the rendered template equals this repo's own workflow (config-only lines aside), enforced by a test.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Added the Chat session model section (harness-neutral) and the factory label to the template; the repo workflow's section now uses the same neutral wording. New regression test renders the template and compares the body after the frontmatter to .github/workflows/factory.md, dropping only the per-install Board project and Harness lines and normalizing whitespace. Lock recompiled (0 warnings). npm test 144/144.",
+      "updated_at": "2026-12-11T20:05:00.000Z"
+    },
+    {
+      "id": "T-056",
+      "title": "Validate githubConfigUrl before it enters the scale set",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A12)",
+      "status": "done",
+      "why": "renderScaleSet substituted githubConfigUrl into a double-quoted YAML scalar without validation, and githubConfigUrlFor built it from the raw --org/--repo text: a quote or newline injected arbitrary keys into arc-scaleset.yaml.",
+      "acceptance": "A config URL containing a quote/newline (or not being an http(s) URL) is rejected, and owner/repo must be a GitHub slug.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "configUrlValue() runs the existing tokenValue guard plus a URL/protocol check in renderScaleSet; githubConfigUrlFor validates OWNER (login regex) and OWNER/REPO (single slash, repo charset) before building the URL. Two regression tests cover YAML injection and malformed slugs. npm test 146/146.",
+      "updated_at": "2026-12-11T20:25:00.000Z"
+    },
+    {
+      "id": "T-057",
+      "title": "Make Step 0's claim check match the controller",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/factory-docs.md (D11)",
+      "status": "done",
+      "why": "The workflow prose told the agent to stop on 'a fresh InProgress claim comment' while chat-session.mjs keys claims by head+harness+phase with a 2h TTL and a release marker, so the documented guard was a different state machine from the implemented one.",
+      "acceptance": "The Step 0 claim text describes the controller's actual guard, and the same prose ships in the template.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Step 0 item 2 now says the controller owns claims: stop on a live run or a held claim for the same head/harness/phase, 2h expiry, release on failed dispatch. Updated identically in templates/factory.md and .github/workflows/factory.md (the F10 drift test enforces that). Lock recompiled, 0 warnings. npm test 146/146.",
+      "updated_at": "2026-12-11T20:45:00.000Z"
+    },
+    {
+      "id": "T-058",
+      "title": "Write CI Status back as the board's single-select option",
+      "priority": "P1",
+      "phase": 5,
+      "source": "backlog audit (docs/ANALYSIS.md roadmap Phase 1 telemetry; board-layer F12 follow-up)",
+      "status": "done",
+      "why": "board-sync.mjs wrote CI Status with a text mutation and passing/failing values, but the field is a single select with pending/passed/failed/timed_out options, so Projects V2 rejected every CI Status write and the board never recorded check outcomes.",
+      "acceptance": "The CI Status write uses the field's real type and an option that exists on the board.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/board-sync.mjs",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "ciStatus() now returns passed/failed; syncBoard writes Status and CI Status via singleSelectArgs with the option id; CI_STATUSES exported from lib/board.js and cross-checked in the sync tests. npm test 146/146.",
+      "updated_at": "2026-12-11T21:05:00.000Z"
+    },
+    {
+      "id": "T-059",
+      "title": "Ship the merge-risk rubric and record it on the board",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/ANALYSIS.md roadmap Phase 2 item 1",
+      "status": "done",
+      "why": "The roadmap's P1 review-ergonomics item was unimplemented: the InProgress prompt asked for no risk grade or interrogation, and the board had no Merge Risk field.",
+      "acceptance": "The InProgress prompt requires the merge-risk grade, the two interrogations and the unverified-assumptions table; the board has a Merge Risk field that the delivery sync populates.",
+      "verify": [
+        "npm test",
+        "gh aw compile",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "Template + repo workflow step 4 now specify the PR body (Merge risk line, least confident part, production failure mode, unverified assumptions). lib/board.js creates Merge Risk (MERGE_RISKS); board-sync.mjs parses a labeled line only and writes the option id on PR events. npm test 148/148, gh aw compile 0 warnings.",
+      "updated_at": "2026-12-11T21:20:00.000Z"
+    },
+    {
+      "id": "T-060",
+      "title": "Gate delivery pull requests on a repository policy file",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/ANALYSIS.md roadmap Phase 2 item 2",
+      "status": "done",
+      "why": "The roadmap's policy-gating item was unimplemented: merge-risk was recorded on the board but nothing decided which pull requests may proceed without a human, so every PR either needed a person or was merged blind.",
+      "acceptance": "A PR outside the repo policy's auto-approval boundaries moves to Review with the reason recorded, and a repo with no policy file keeps working with documented defaults.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/board-sync.mjs",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "board-sync.mjs reads .github/factory-policy.yml (parsePolicy/matchesPath/policyReview): max merge risk, max changed lines and protected paths; a violating PR goes to Review and Blocker Reason, a stale policy blocker is cleared, an unreadable file list fails closed. Installer writes the default policy only when the target repo has none. npm test 155/155, init dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:25:00.000Z"
+    },
+    {
+      "id": "T-061",
+      "title": "Make the board-sync workflow start at all",
+      "priority": "P1",
+      "phase": 5,
+      "source": "live run failure on every push since install",
+      "status": "blocked",
+      "why": "factory-board-sync.yml produced a 0-job startup failure on every triggering event (26/26 runs), so the delivery-event Status/CI/Merge Risk writes never ran in this repo.",
+      "acceptance": "The board sync starts a job on its events and completes a sync against the live board.",
+      "verify": [
+        "gh workflow run factory-board-sync.yml",
+        "gh run list --workflow factory-board-sync.yml"
+      ],
+      "blocked_by": "GH_AW_GITHUB_TOKEN (a Projects-capable token) is not set on the repo; only a human can provision that credential. PROJECT_URL is set.",
+      "notes": "Root cause found and fixed: on.workflow_run without a workflows: list makes GitHub reject the whole workflow at startup (gh workflow run returned HTTP 422 'failed to parse workflow: on.workflow_run does not reference any workflows'). Added workflows: [Release, Autonomous development process] and workflow_dispatch. Verified: dispatch run 48836577608 now creates the sync job (previously 0 jobs); it stops at the fail-closed preflight because the token secret is missing.",
+      "updated_at": "2026-12-11T17:40:00.000Z"
+    },
+    {
+      "id": "T-062",
+      "title": "Let the board sync authenticate as the factory App, not only a PAT",
+      "priority": "P1",
+      "phase": 5,
+      "source": "T-061 follow-up (the board sync is stopped by a missing GH_AW_GITHUB_TOKEN)",
+      "status": "done",
+      "why": "The board sync fails closed without a Projects-capable token, and the only accepted one was a PAT. The factory App the installer already provisions has projects write, so an installed repo can run the sync without a second credential.",
+      "acceptance": "factory-board-sync.yml mints an App installation token from APP_ID + APP_PRIVATE_KEY when present, falls back to GH_AW_GITHUB_TOKEN, and still fails closed with a message naming both when neither exists.",
+      "verify": [
+        "npm test",
+        "actionlint .github/workflows/factory-board-sync.yml",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "Added an optional actions/create-github-app-token step (if vars.APP_ID, continue-on-error) and GH_TOKEN: secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token in the preflight and sync steps; README documents the board credential and why the session controller still needs the PAT (actions: write). New regression test; npm test 156/156, actionlint exit 0, init dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:40:00.000Z"
+    },
+    {
+      "id": "T-063",
+      "title": "npm publish has never advanced past 0.1.7 (NPM_TOKEN is unauthorized)",
+      "priority": "P1",
+      "phase": 5,
+      "source": "failed Release run 48839415966 (workflow_dispatch for v0.1.66)",
+      "status": "blocked",
+      "why": "Every release run that actually publishes fails, so npm still serves 0.1.7 while the repo is at 0.1.66. The auto-publish loop hides it: it tags a new version each push because the version is never on npm.",
+      "acceptance": "`npm view wtfactory version` equals the latest release tag, i.e. a Release run publishes successfully.",
+      "verify": [
+        "npm view wtfactory versions",
+        "gh run view 48839415966"
+      ],
+      "notes": "PUT https://registry.npmjs.org/wtfactory -> 404 (npm hides a package the token cannot publish to). The package is owned by wtf403, so the token is the problem: the repo NPM_TOKEN secret and the local ~/.npmrc token both return 401/404. Rotating the npm token (and updating the repo secret) is a human credential decision.",
+      "updated_at": "2026-12-11T17:46:00.000Z"
+    },
+    {
+      "id": "T-064",
+      "title": "Document the orchestration state machine and its guards",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (P1-7)",
+      "status": "done",
+      "why": "The state machine lives across two workflows, two scripts and a prompt; there is no single document that says who may move a card and which guard prevents a double run.",
+      "acceptance": "docs/orchestration.md exists with the Status table, the state diagram, the actors and a guard table; docs/README.md indexes it; every relative link resolves (npm test).",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T17:54:03.850Z",
+      "notes": "Wrote docs/orchestration.md from the shipped code (decideClaim, claimState, pickScanItem, planSync, policyReview, both workflows) and indexed it from docs/README.md. npm test 156/156."
+    },
+    {
+      "id": "T-065",
+      "title": "Reconcile ANALYSIS.md with shipped code",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (P1-6)",
+      "status": "done",
+      "why": "Six rows of ANALYSIS.md still described gaps that were fixed cycles ago (fail-open App credentials, no board write-back, no telemetry, no merge-risk grading, no policy gating), which makes the goal claim \"docs match code\" false.",
+      "acceptance": "Every row that contradicts shipped code is corrected with citations, the roadmap marks what is done and what remains, the review date is stamped, and npm test stays green.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T17:55:58.689Z",
+      "notes": "Rows 8/9/12/13/17/18 and roadmap Phase 1 item 2 updated against templates/factory.md, chat-session.mjs and board-sync.mjs; stamped 2026-12-11 / v0.1.67. npm test 156/156."
+    },
+    {
+      "id": "T-066",
+      "title": "Honour --force in wtfactory arc",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/arc-runner.md (A12, P2-12 remainder)",
+      "status": "done",
+      "why": "The help text advertises --force for `wtfactory arc`, but cmdArc never read it, so a customized arc-scaleset.yaml could never be overwritten from the CLI; only `init --force` was wired.",
+      "acceptance": "`arc` without --force refuses to replace a differing scale set (non-zero, message names --force), `arc --force` overwrites it, and a CLI regression test covers both.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T17:59:02.145Z",
+      "notes": "cmdArc passes { force: flag(force) } to writeScaleSet and the usage lists --force. test/cli.test.js runs the CLI in a temp dir: refuse, keep the file, then force. npm test 157/157."
+    },
+    {
+      "id": "T-067",
+      "title": "Pin the published file set to what the installer reads",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/factory-docs.md (D-series drift), T-051 follow-up",
+      "status": "done",
+      "why": "The installer reads files from the package at runtime (the shipped factory files plus the templates), and package.json files is the only thing that puts them in the tarball. A new install file or template without a files entry breaks npx wtfactory init for real users and never fails in this checkout.",
+      "acceptance": "A test asserts every runtime-read file is matched by package.json files and exists; removing a files entry turns it red.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T18:00:54.463Z",
+      "notes": "test/setup.test.js: required set = FACTORY_INSTALL_FILES froms + the factory/arc/policy templates + the App manifest assets; a small glob matcher handles exact paths and dir/**/*. Proven red by dropping .github/workflows/factory-board-sync.yml from package.json files, green after restore. npm test 157/157."
+    },
+    {
+      "id": "T-068",
+      "title": "Make the CLI flag parser strict",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (P2 flag parser)",
+      "status": "done",
+      "why": "A valueless value flag became boolean true: --app produced the App URL /apps/true, and --max-runners became 1 via Number(true). --name=value was not accepted at all.",
+      "acceptance": "Value flags accept --name value and --name=value, a missing value exits 1 naming the flag, and boolean flags are unchanged.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T18:03:11.752Z",
+      "notes": "bin/wtfactory.js: flag() now reads --name=value; a new value() helper errors on a missing/empty value and every value-taking option uses it (owner, org, repo, runner, namespace, runner-group, max-runners, container-mode, app, manifest-code, board-title, board-url, pi-base, pi-model). Boolean flags (dry-run, yes, force, no-app, insecure-http, help) keep flag(). test/cli.test.js covers --org alone, --max-runners alone and --name=value. npm test 160/160."
+    },
+    {
+      "id": "T-069",
+      "title": "Hotfix: value() must keep an empty default; unit-test the parser",
+      "priority": "P0",
+      "phase": 3,
+      "source": "T-068 regression (merged red: the release dry-run failed with \"--pi-base needs a value\")",
+      "status": "done",
+      "why": "T-068 treated an empty default as a missing value, so `init --dry-run` without --pi-base exited 1 in CI. It also had no parser unit tests, which is why only CI caught it.",
+      "acceptance": "init --dry-run works without --pi-base, the parser lives in lib/args.js with a regression test for the empty default, and npm test plus the release dry-run step pass.",
+      "verify": [
+        "npm test",
+        "GH_TOKEN=$(gh auth token) bash -c \"node bin/wtfactory.js init wtf403/wtfactory --dry-run --app wtfactory | tee /tmp/init-dry.txt >/dev/null; grep -q \\\"Dry run complete\\\" /tmp/init-dry.txt\""
+      ],
+      "updated_at": "2026-12-11T18:05:24.453Z",
+      "notes": "parseValue only errors when the flag is actually present without a value; an absent flag returns its default even when empty. Parser extracted to lib/args.js and covered by test/args.test.js. npm test 165/165; the exact release dry-run step exits 0."
+    },
+    {
+      "id": "T-070",
+      "title": "Harden the AW agent job for ARC/DinD staging (Copilot stub + CLI proxy TLS mount)",
+      "priority": "P1",
+      "phase": 5,
+      "source": "PRs #68/#69 (live k3d ARC e2e investigation) + gh-aw v0.88.7 compiled workflow",
+      "status": "done",
+      "why": "On a real ARC/DinD runner the agent job died twice before Pi CLI started: gh-aw stages a Copilot CLI that the runner image lacks (cp \"\" kills the job), and start_cli_proxy.sh bind-mounts the TLS/MCP-log dirs with the runner path as the source, which the DinD daemon resolves to an unwritable runner-root path (failed to write CA cert: permission denied).",
+      "acceptance": "The rendered template seeds a Copilot stub only when no real CLI exists (real CLI untouched) and rewrites the CLI-proxy bind sources to the daemon-visible /tmp/gh-aw prefix only on the DinD tcp endpoint, failing closed if start_cli_proxy.sh changes shape; gh aw compile places both steps before the steps they protect.",
+      "verify": [
+        "npm test",
+        "gh aw compile (rendered template)"
+      ],
+      "updated_at": "2026-12-11T18:16:22.617Z",
+      "notes": "Ported from PRs #69 and #68 onto current main. Template frontmatter gains steps: (Copilot stub) and pre-agent-steps: (TLS mount fix). Five behavioural tests execute the shipped scripts: staging succeeds with the stub, stub exits 127 if invoked, real copilot is left alone, DinD patch applied/no-op off DinD/idempotent, fail-closed on a changed proxy script. Compiled scratch template: stub at 528 before Copy Copilot (571); TLS fix at 618 before Start MCP Gateway (937) and Start CLI Proxy (1063). npm test 170/170."
+    }
+  ],
+  "last_checks": {
+    "syntax": true,
+    "npm-test": true,
+    "version": true,
+    "dry-run": true,
+    "doctor": true
   }
- ],
- "last_checks": {
-  "syntax": true,
-  "npm-test": true,
-  "version": true,
-  "dry-run": true,
-  "doctor": true
- }
 }
