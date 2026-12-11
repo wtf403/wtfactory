@@ -36,6 +36,14 @@ machine and must hold exactly:
 Check the toolchain with `npx wtfactory doctor` (gh auth, gh aw, git). The `Status`
 options themselves live on the board: Project → Settings → Fields → Status.
 
+The controller is the only scanner: it picks one open item off the board and
+dispatches one session for it. On dispatch it writes telemetry back to the item:
+`Attempt` (incremented), `PR` and `Head SHA` when a pull request exists, and
+`Blocker Reason` (set on a failed dispatch, cleared on a successful one). Fields
+the board does not have are skipped, never created, and a telemetry failure never
+fails the dispatch. `CI Status` is owned by the workflow that runs the checks, and
+`Cost` is free-form text for a human or the harness to fill in.
+
 ## Working
 
 Move a card to a phase, or dispatch `factory session`. The controller claims the

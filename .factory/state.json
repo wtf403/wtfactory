@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 26,
-  "last_cycle_at": "2026-12-11T18:55:00.000Z",
-  "last_task": "T-039",
+  "cycle": 27,
+  "last_cycle_at": "2026-12-11T19:30:00.000Z",
+  "last_task": "T-040",
   "backlog": [
     {
       "id": "T-001",
@@ -609,6 +609,22 @@
       ],
       "notes": "Removed the AW schedule from templates/factory.md and .github/workflows/factory.md, recompiled the lock (0 cron entries), rewrote Step 0 so scanning belongs to chat-session.mjs, and keyed concurrency per work item (inputs.issue_number || github.event.issue.number || 'factory'). New F9 regression test; npm test 99/99, gh aw compile 0 warnings, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T18:55:00.000Z"
+    },
+    {
+      "id": "T-040",
+      "title": "Write dispatch telemetry back to the board",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F12)",
+      "status": "done",
+      "why": "The board has Attempt, PR, Head SHA, Blocker Reason, Cost and CI Status, but no code ever wrote them; Cost is TEXT so it cannot be sorted or summed.",
+      "acceptance": "Either the controller writes the telemetry fields or they stop being created; Cost is documented.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery reads project id, field ids, item ids and TEXT/NUMBER values; boardState() parses it. On dispatch the controller writes Attempt (prev+1), PR, Head SHA and Blocker Reason (set on failure, cleared on success) with updateProjectV2ItemFieldValue; missing fields are skipped and telemetry errors never break a dispatch. CI Status stays with the checks workflow; Cost documented as free-form TEXT. npm test 103/103, node --check ok, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:30:00.000Z"
     }
   ],
   "last_checks": {

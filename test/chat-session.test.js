@@ -23,6 +23,10 @@ import {
   normalizeStatus,
   isKnownStatus,
   pickScanItem,
+  boardState,
+  planTelemetry,
+  itemFieldArgs,
+  writeTelemetry,
   STATUSES as SESSION_STATUSES,
   PHASES as SESSION_PHASES,
 } from '../.github/factory/chat-session.mjs';
@@ -270,4 +274,78 @@ test('the session controller is the only board scanner (regression: F9)', () => 
   }
   const session = readFileSync('.github/workflows/factory-session.yml', 'utf8');
   assert.match(session, /^\s+schedule:/m, 'the session controller owns the schedule');
+});
+
+test('boardState reads the project id, field ids and item telemetry', () => {
+  const payload = { data: { organization: { projectV2: {
+    id: 'P1',
+    fields: { nodes: [{ id: 'F1', name: 'Status' }, { id: 'F2', name: 'Attempt' }, { id: 'F3', name: 'PR' }] },
+    items: { nodes: [
+      { id: 'I1', content: { number: 7, state: 'open' }, fieldValues: { nodes: [
+        { name: 'InProgress', field: { name: 'Status' } },
+        { number: 3, field: { name: 'Attempt' } },
+        { text: 'https://github.com/o/r/pull/9', field: { name: 'PR' } },
+        { text: 'abc123', field: { name: 'Head SHA' } },
+        { text: 'flaky test', field: { name: 'Blocker Reason' } },
+      ] } },
+      { id: 'I2', content: null, fieldValues: { nodes: [] } },
+    ] },
+  } } } };
+  const state = boardState(payload);
+  assert.equal(state.projectId, 'P1');
+  assert.equal(state.fields.Attempt, 'F2');
+  assert.deepEqual(state.items, [{
+    id: 'I1', number: 7, status: 'InProgress', state: 'OPEN', priority: null,
+    attempt: 3, pr: 'https://github.com/o/r/pull/9', headSha: 'abc123', ciStatus: null, blockerReason: 'flaky test',
+  }]);
+});
+
+test('planTelemetry increments Attempt and records or clears the blocker (regression: F12)', () => {
+  const item = { attempt: 2, blockerReason: 'other' };
+  assert.deepEqual(planTelemetry({ item, headSha: 'abc', prUrl: 'u' }), [
+    { field: 'Attempt', type: 'NUMBER', value: 3 },
+    { field: 'Head SHA', type: 'TEXT', value: 'abc' },
+    { field: 'PR', type: 'TEXT', value: 'u' },
+    { field: 'Blocker Reason', type: 'TEXT', value: '' },
+  ]);
+  assert.deepEqual(planTelemetry({ item: null }), [{ field: 'Attempt', type: 'NUMBER', value: 1 }]);
+  assert.deepEqual(planTelemetry({ item, blockerReason: 'not-on-default-branch' }).at(-1),
+    { field: 'Blocker Reason', type: 'TEXT', value: 'not-on-default-branch' });
+});
+
+test('itemFieldArgs sends a Float for NUMBER and text for TEXT', () => {
+  const num = itemFieldArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', type: 'NUMBER', value: 2 });
+  assert.ok(num.join(' ').includes('$v:Float!'));
+  assert.ok(num.join(' ').includes('value:{number:$v}'));
+  assert.equal(num[num.length - 2], '-F');
+  const text = itemFieldArgs({ projectId: 'P', itemId: 'I', fieldId: 'F', type: 'TEXT', value: 'x' });
+  assert.ok(text.join(' ').includes('$v:String!'));
+  assert.ok(text.join(' ').includes('value:{text:$v}'));
+  assert.equal(text[text.length - 1], 'v=x');
+});
+
+test('writeTelemetry updates known fields only and never throws', () => {
+  const board = { data: { user: { projectV2: {
+    id: 'P1',
+    fields: { nodes: [{ id: 'FA', name: 'Attempt' }, { id: 'FH', name: 'Head SHA' }] },
+    items: { nodes: [{ id: 'I1', content: { number: 7 }, fieldValues: { nodes: [{ number: 1, field: { name: 'Attempt' } }] } }] },
+  } } } };
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    return args.some((a) => a.startsWith('query=query('))
+      ? board
+      : { data: { updateProjectV2ItemFieldValue: { projectV2ItemFieldValue: { __typename: 'ProjectV2ItemFieldNumberValue' } } } };
+  };
+  const wrote = writeTelemetry({ projectUrl: 'https://github.com/users/me/projects/2', issue: 7, headSha: 'abc', run });
+  assert.deepEqual(wrote, ['Attempt', 'Head SHA']);
+  assert.equal(calls.length, 3);
+  assert.ok(calls[1].includes('f=FA'));
+  assert.ok(calls[2].includes('f=FH'));
+  // PR is not a field on this board: skipped, never created.
+  assert.equal(writeTelemetry({ projectUrl: 'https://github.com/users/me/projects/2', issue: 7, prUrl: 'u', run }).includes('PR'), false);
+  // A read failure is logged and swallowed: telemetry must never break a dispatch.
+  const logs = [];
+  assert.deepEqual(writeTelemetry({ projectUrl: 'https://github.com/users/me/projects/2', issue: 7, run: () => { throw new Error('boom'); }, log: (m) => logs.push(m) }), []);
+  assert.match(logs[0], /telemetry: boom/);
 });
