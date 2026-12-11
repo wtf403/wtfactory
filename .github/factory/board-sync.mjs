@@ -63,6 +63,21 @@ export function ciStatus(conclusion) {
   return null;
 }
 
+/** Merge-risk grades; the board's `Merge Risk` options (lib/board.js). */
+export const MERGE_RISKS = ['Low', 'Medium', 'High'];
+
+/**
+ * Merge-risk grade from a pull request body ("Merge risk: High",
+ * "**Merge-Risk Score:** medium"). Only a labeled line counts: prose that
+ * merely mentions risk is not a grade. Returns null when unlabeled/unknown.
+ */
+export function mergeRiskFrom(body) {
+  const m = /^[\s>*_~-]*merge[\s_-]*risk(?:\s*score)?[\s*_~]*[:=-][\s*_~]*[*_~]*\s*(low|medium|high)\b/im.exec(String(body || ''));
+  if (!m) return null;
+  const v = m[1].toLowerCase();
+  return MERGE_RISKS.find((r) => r.toLowerCase() === v) || null;
+}
+
 /** Issue numbers a pull request claims to close ("Closes #12", "Fixes: #7"). */
 export function linkedNumbers({ title = '', body = '' } = {}) {
   const text = `${title}\n${body}`;
@@ -105,7 +120,7 @@ export function prItemNumber(items = [], { prNumber, title, body } = {}) {
  * The field updates one event implies for one board item, plus the reasons a
  * move was refused (logged, never silent).
  */
-export function planSync({ item, event, action, merged, conclusion, runEvent } = {}) {
+export function planSync({ item, event, action, merged, conclusion, runEvent, mergeRisk } = {}) {
   const current = normalizeStatus(item?.status || '');
   const blocked = Boolean(item?.blocked);
   const updates = [];
@@ -115,6 +130,12 @@ export function planSync({ item, event, action, merged, conclusion, runEvent } =
   if (event === 'workflow_run' && (!runEvent || runEvent === 'pull_request')) {
     const next = ciStatus(conclusion);
     if (next && next !== item?.ciStatus) updates.push({ field: 'CI Status', value: next });
+  }
+
+  // Merge Risk is the grade the delivery prompt put in the PR body: only a
+  // pull-request event carries one, and an unchanged grade is not rewritten.
+  if (event === 'pull_request' && mergeRisk && item?.mergeRisk !== mergeRisk) {
+    updates.push({ field: 'Merge Risk', value: mergeRisk });
   }
 
   const target = targetStatus({ event, action, merged });
@@ -148,6 +169,7 @@ export function eventInfo(payload = {}, eventName = '') {
     prUrl: pr.html_url || (runPr.url ? String(runPr.url).replace(/\/pulls\/([0-9]+)$/, '/pull/$1') : ''),
     title: pr.title || '',
     body: pr.body || '',
+    mergeRisk: mergeRiskFrom(pr.body),
     issueNumber: Number(issue.number) || null,
   };
 }
@@ -187,7 +209,7 @@ export function parseBoard(payload) {
   for (const node of conn?.items?.nodes || []) {
     const number = node?.content?.number;
     if (number === undefined || number === null) continue;
-    const item = { id: node.id || null, number: Number(number), status: null, blocked: false, pr: null, ciStatus: null };
+    const item = { id: node.id || null, number: Number(number), status: null, blocked: false, pr: null, ciStatus: null, mergeRisk: null };
     const labels = (node.content.labels?.nodes || []).map((l) => String(l?.name || '').toLowerCase());
     item.blocked = labels.includes('blocked');
     for (const fv of node.fieldValues?.nodes || []) {
@@ -197,6 +219,7 @@ export function parseBoard(payload) {
       if (name === 'Status') item.status = normalizeStatus(value);
       else if (name === 'PR') item.pr = value;
       else if (name === 'CI Status') item.ciStatus = value;
+      else if (name === 'Merge Risk') item.mergeRisk = value;
     }
     items.push(item);
   }
@@ -253,7 +276,7 @@ export function syncBoard({ projectUrl, info, run = ghJson, log = (m) => console
     const field = board.fields[update.field];
     if (!field) { log(`#${number}: board has no ${update.field} field; skipping`); continue; }
     let args;
-    if (update.field === 'Status' || update.field === 'CI Status') {
+    if (update.field === 'Status' || update.field === 'CI Status' || update.field === 'Merge Risk') {
       const optionId = field.options[normalizeStatus(update.value)];
       if (!optionId) { log(`#${number}: ${update.field} has no ${update.value} option; skipping`); continue; }
       args = singleSelectArgs({ projectId: board.projectId, itemId: item.id, fieldId: field.id, optionId });
