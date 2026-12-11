@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 14: T-020…T-023 shipped; all research P0s closed)
+Last updated: 2026-12-11 (cycle 15: T-024, T-025 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–14 deliveries (all merged to `main`, green CI)
@@ -14,6 +14,8 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   broke every hint-less run, wired `--scan` (scheduled) via `pickScanItem`.
 - **T-023** (#72) ARC `githubConfigUrl` uses the repository URL; helm runbook no longer
   overrides the generated file with `<OWNER>` placeholders.
+- **T-024** (#74) idempotent re-runs: setup branch/PR reuse, board reuse by title, scale-set overwrite guard,
+  checked git statuses. **T-025** (#75) capability-based preflight (board / dry runs do not need gh-aw).
 - Release tags: v0.1.16 … v0.1.22.
 - Verification per task: `npm test` (65 → 76 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
