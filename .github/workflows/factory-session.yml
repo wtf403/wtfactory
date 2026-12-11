@@ -30,6 +30,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: "preflight (fail closed: the board needs a Projects-capable token)"
+        env:
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::GH_AW_GITHUB_TOKEN is required: the board is Projects V2 and GITHUB_TOKEN cannot read it. Set the secret (a token with read:project) and re-run."
+            exit 1
+          fi
+          if [ -z "$PROJECT_URL" ]; then
+            echo "::error::PROJECT_URL repository variable is required (the board URL the session controller reads)."
+            exit 1
+          fi
       - name: claim, collect steering, dispatch the harness session
         env:
           FACTORY_HARNESS: codex
@@ -37,7 +50,7 @@ jobs:
           FACTORY_NUMBER: ${{ github.event.inputs.number }}
           FACTORY_STATUS: ${{ github.event.inputs.phase }}
           PROJECT_URL: ${{ vars.PROJECT_URL }}
-          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           AGENT_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: node .github/factory/chat-session.mjs --dispatch
 

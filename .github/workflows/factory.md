@@ -29,7 +29,7 @@ tools:
     github-app:
       client-id: ${{ vars.APP_ID }}
       private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      ignore-if-missing: true
+      ignore-if-missing: false
 network:
   allowed:
     - defaults
@@ -43,7 +43,7 @@ safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
-    ignore-if-missing: true
+    ignore-if-missing: false
   create-issue:
     title-prefix: "[task] "
     max: 6
