@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 16,
-  "last_cycle_at": "2026-12-11T13:52:20.188Z",
-  "last_task": "T-026",
+  "cycle": 17,
+  "last_cycle_at": "2026-12-11T14:20:00.000Z",
+  "last_task": "T-030",
   "backlog": [
     {
       "id": "T-001",
@@ -449,6 +449,22 @@
       "verify": [],
       "blocked_by": "Needs a design decision on the proxy contract and a live run to verify.",
       "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-030",
+      "title": "Normalize board Status and fail loudly on an unknown column",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F7)",
+      "status": "done",
+      "why": "The controller compared the Projects V2 Status verbatim; a renamed/typo'd column (or 'In Progress') made decideClaim return act:false and the reason was only printed, so the item stopped forever with no signal.",
+      "acceptance": "Status is normalized before every comparison, and an unrecognized Status posts one needs-info comment (deduped) and exits non-zero instead of silently stopping.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "PR #80 (8f29a65). normalizeStatus() (trim/collapse/case- and space-insensitive) applied in statusFromProjectItems, itemsFromProjectPayload, pickScanItem and decideClaim; main() throws on an unknown Status and comments once when dispatching; lifecycle docs state Blocked is a label, not a column. npm test 86/86, gh aw compile 0 warnings, init dry run exit 0, doctor green. Still open: Blocked as a real option/label read, F5 auto-admission, F6 delivery-event transitions (live board needed).",
+      "updated_at": "2026-12-11T14:20:00.000Z"
     }
   ],
   "last_checks": {
