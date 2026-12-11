@@ -96,7 +96,10 @@ flowchart TD
    - Update `chat-session.mjs` to write `Attempt`, `Head SHA`, `CI Status`, and estimated `Cost` back to the GitHub Project V2 board via GraphQL mutations.
 
 ### Phase 2: Review Ergonomics & Safety (P1 - High Priority)
-1. **Merge-Risk Rubric & Interrogation Protocol**:
+1. **Merge-Risk Rubric & Interrogation Protocol** (DONE: the `InProgress` prompt
+   requires the PR body to carry the risk grade, the two interrogations and the
+   unverified-assumptions table; `Merge Risk` is a board field written by
+   `board-sync.mjs` from the PR body):
    - Update `templates/factory.md` (`InProgress` section): Require every PR body to include:
      - **Merge-Risk Score**: `Low | Medium | High` based on blast radius, migration risk, and test coverage.
      - **Two-Question Interrogation**: Least confident component + production failure mode.

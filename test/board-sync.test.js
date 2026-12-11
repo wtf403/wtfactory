@@ -5,6 +5,8 @@ import {
   normalizeStatus,
   targetStatus,
   ciStatus,
+  mergeRiskFrom,
+  MERGE_RISKS,
   linkedNumbers,
   prNumberFromUrl,
   prItemNumber,
@@ -47,6 +49,26 @@ test('ciStatus only maps a real check outcome to a board option', () => {
   for (const c of ['success', 'failure', 'timed_out', 'startup_failure']) {
     assert.ok(CI_STATUS_OPTIONS.includes(ciStatus(c)), `${ciStatus(c)} is not a CI Status option`);
   }
+});
+
+test('mergeRiskFrom reads a labeled grade and ignores prose', () => {
+  assert.equal(mergeRiskFrom('Merge risk: High'), 'High');
+  assert.equal(mergeRiskFrom('**Merge-Risk Score:** medium'), 'Medium');
+  assert.equal(mergeRiskFrom('- merge risk = low'), 'Low');
+  assert.equal(mergeRiskFrom('This change has a merge risk that is high'), null, 'prose is not a grade');
+  assert.equal(mergeRiskFrom('Merge risk: none'), null, 'an unknown grade is not guessed');
+  assert.equal(mergeRiskFrom(''), null);
+  for (const body of ['Merge risk: High', 'Merge risk: Medium', 'Merge risk: Low']) {
+    assert.ok(MERGE_RISKS.includes(mergeRiskFrom(body)), `${body} maps to a Merge Risk option`);
+  }
+});
+
+test('planSync records the Merge Risk grade from a pull request body', () => {
+  const item = { id: 'i', number: 1, status: 'Test', mergeRisk: null };
+  assert.deepEqual(planSync({ item, event: 'pull_request', action: 'opened', mergeRisk: 'High' }).updates, [{ field: 'Merge Risk', value: 'High' }]);
+  assert.deepEqual(planSync({ item: { ...item, mergeRisk: 'High' }, event: 'pull_request', action: 'opened', mergeRisk: 'High' }).updates, [], 'no rewrite of the same grade');
+  assert.deepEqual(planSync({ item, event: 'issues', action: 'closed', mergeRisk: 'High' }).updates.filter((u) => u.field === 'Merge Risk'), [], 'only a pull request carries a grade');
+  assert.deepEqual(planSync({ item, event: 'pull_request', action: 'opened' }).updates, [], 'an ungraded body writes nothing');
 });
 
 test('planSync only moves forward (regression: F6)', () => {
@@ -102,8 +124,9 @@ test('prNumberFromUrl reads the PR number', () => {
 test('eventInfo normalizes the GitHub event payload', () => {
   const pr = eventInfo({
     action: 'closed',
-    pull_request: { number: 4, merged: true, html_url: 'https://github.com/o/r/pull/4', title: 't', body: 'b' },
+    pull_request: { number: 4, merged: true, html_url: 'https://github.com/o/r/pull/4', title: 't', body: 'Merge risk: Medium' },
   }, 'pull_request');
+  assert.equal(pr.mergeRisk, 'Medium');
   assert.equal(pr.event, 'pull_request');
   assert.equal(pr.action, 'closed');
   assert.equal(pr.merged, true);
@@ -142,7 +165,7 @@ test('parseBoard reads field option ids and item telemetry', () => {
   assert.equal(board.projectId, 'P1');
   assert.equal(board.fields.Status.options.Test, 'O1');
   assert.equal(board.fields['CI Status'].id, 'F2');
-  assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing' });
+  assert.deepEqual(board.items[0], { id: 'I1', number: 5, status: 'Test', blocked: true, pr: 'https://github.com/o/r/pull/4', ciStatus: 'failing', mergeRisk: null });
 });
 
 test('field mutations use the option id for a single select and text for a text field', () => {
@@ -162,6 +185,7 @@ test('syncBoard writes the forward Status and the CI Status as single selects', 
         { id: 'F1', name: 'Status', options: [{ id: 'O1', name: 'Test' }, { id: 'O2', name: 'Completed' }] },
         { id: 'F2', name: 'CI Status', options: [{ id: 'O3', name: 'passed' }, { id: 'O4', name: 'failed' }] },
         { id: 'F3', name: 'PR' },
+        { id: 'F4', name: 'Merge Risk', options: [{ id: 'O5', name: 'High' }] },
       ] },
       items: { nodes: [{ id: 'I1', content: { number: 5, labels: { nodes: [] } }, fieldValues: { nodes: [
         { name: 'Test', field: { name: 'Status' } },
@@ -187,6 +211,11 @@ test('syncBoard writes the forward Status and the CI Status as single selects', 
   assert.match(calls.at(-1), /singleSelectOptionId/);
   assert.match(calls.at(-1), /v=O4/);
   assert.doesNotMatch(calls.at(-1), /value:\{text:/);
+
+  const risk = syncBoard({ projectUrl: 'https://github.com/users/o/projects/2', info: { event: 'pull_request', action: 'opened', prNumber: 41, mergeRisk: 'High' }, run, log: () => {} });
+  assert.deepEqual(risk.written, ['Merge Risk=High']);
+  assert.match(calls.at(-1), /singleSelectOptionId/);
+  assert.match(calls.at(-1), /v=O5/);
 });
 
 test('syncBoard surfaces a GraphQL error instead of writing nothing silently', () => {

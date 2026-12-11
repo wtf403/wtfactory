@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 45: T-058 shipped)
+Last updated: 2026-12-11 (cycle 46: T-059 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -78,6 +78,10 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-057** one state machine (D11): Step 0's claim check now describes what `chat-session.mjs`
   implements (claim keyed by head+harness+phase, 2 h TTL, release on failed dispatch, live-run guard)
   instead of the old "fresh InProgress claim comment" rule, in both the template and the repo workflow.
+- **T-059** merge-risk rubric (ANALYSIS roadmap Phase 2.1): the `InProgress` prompt now requires
+  every PR body to carry `Merge risk: Low|Medium|High` (with why), the least-confident part, the
+  production failure mode and an unverified-assumptions table. `Merge Risk` is a board field, and
+  `board-sync.mjs` writes it from the PR body (labeled line only, never guessed from prose).
 - **T-058** CI Status write-back actually lands: `board-sync.mjs` wrote `CI Status` as a **text**
   mutation with `passing`/`failing`, while the field is a single select with
   `pending/passed/failed/timed_out` options, so Projects V2 rejected every write. It now writes the
@@ -190,14 +194,13 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 45 shipped T-058 (CI Status write-back), mined from the backlog audit rather than a numbered
-finding: `board-sync.mjs` used a text mutation and a foreign vocabulary for a single-select field.
-`node scripts/factory-manager.mjs` still reports "none ready" until a new task is added.
-Next locally verifiable candidate: the `docs/ANALYSIS.md` roadmap Phase 2 item 1 (merge-risk rubric,
-two-question interrogation and unverified-assumptions table in the `InProgress` prompt body, plus a
-`Merge Risk` single-select field on the board). Remaining P2/P3: **P2-7** the controller duplicates
-`gh.js` helpers (deliberate: it ships standalone), and the live board writes of T-045/T-047/T-048
-(only verifiable on a live Projects V2 board).
+Cycle 46 shipped T-059 (merge-risk rubric), the last locally verifiable item in the
+`docs/ANALYSIS.md` roadmap. `node scripts/factory-manager.mjs` reports "none ready" until a new task
+is added, and the research reports are now fully mined: every numbered P0/P1/P2 finding is either
+fixed or blocked. Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate:
+it ships standalone), the live board writes of T-045/T-047/T-048 (only verifiable on a live
+Projects V2 board), and the policy file of roadmap Phase 2.2 (`.github/factory-policy.yml`) which
+would need a product decision on auto-approval boundaries.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1364,3 +1367,29 @@ Fix: `ciStatus()` returns the board's own vocabulary (`passed`/`failed`); `syncB
 from `lib/board.js` and the tests assert every mapped conclusion is one of its options.
 Files: .github/factory/board-sync.mjs, lib/board.js, .github/factory/README.md,
 test/board-sync.test.js, test/board.test.js, STATUS.md, .factory/state.json
+
+### [T-059] Ship the merge-risk rubric and record it on the board
+Status: DONE
+Source: docs/ANALYSIS.md roadmap Phase 2 item 1
+Evidence:
+  $ npm test
+  ✔ mergeRiskFrom reads a labeled grade and ignores prose
+  ✔ planSync records the Merge Risk grade from a pull request body
+  ✔ syncBoard writes the forward Status and the CI Status as single selects
+  ℹ tests 148 · pass 148 · fail 0   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+Acceptance: The InProgress prompt requires the merge-risk grade, the two interrogations and the
+unverified-assumptions table; the board has a Merge Risk field that the delivery sync populates.
+Fix: `templates/factory.md` (and this repo's `.github/workflows/factory.md`, kept identical by the
+F10 drift test) step 4 of InProgress now specifies the PR body contents. `lib/board.js` creates a
+`Merge Risk` single select (`Low/Medium/High`, exported as `MERGE_RISKS`); `board-sync.mjs`
+parses only a labeled line (`Merge risk: High`, `**Merge-Risk Score:** medium`) via `mergeRiskFrom`,
+reads the field, and writes it through the option id on pull-request events.
+Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
+lib/board.js, .github/factory/board-sync.mjs, docs/ANALYSIS.md, test/board.test.js,
+test/board-sync.test.js, STATUS.md, .factory/state.json

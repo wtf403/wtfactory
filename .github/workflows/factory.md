@@ -185,7 +185,15 @@ board is a complete queue. An issue already on the board is never added twice.
 3. Run the relevant tests and linters. Gather evidence: acceptance-criteria
    checklist, verification log, reviewed head SHA.
 4. Open or update exactly one pull request against the default branch with an
-   un-backticked `Fixes #<n>` reference. Post a comment with the evidence.
+   un-backticked `Fixes #<n>` reference. The pull request body carries:
+   - `Merge risk: Low|Medium|High` on its own line, from blast radius,
+     migration risk and test coverage, with one sentence why.
+   - `Least confident part:` what you are least sure of, and why.
+   - `If this breaks in production:` what breaks first, and what to inspect.
+   - `Unverified assumptions:` every edge case a test does not cover, or
+     `none`.
+   Every claim names its check; anything unverified is listed there, never
+   implied. Post a comment with the evidence.
 
 ### Test (verify the current head, route — do not re-implement)
 
