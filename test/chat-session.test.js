@@ -17,6 +17,9 @@ import {
   parseSteer,
   isTrustedComment,
   trustedConfig,
+  normalizeStatus,
+  isKnownStatus,
+  pickScanItem,
 } from '../.github/factory/chat-session.mjs';
 
 const KEY = claimKey({ repo: 'o/r', number: 7, headSha: 'abc', harness: 'codex', phase: 'InProgress' });
@@ -156,6 +159,31 @@ test('decideClaim still refuses TODO/Completed and live runs', () => {
   assert.equal(decideClaim({ status: 'Completed', currentKey: KEY }).act, false);
   assert.equal(decideClaim({ status: 'Review', currentKey: KEY, liveRun: true }).act, false);
   assert.equal(decideClaim({ status: 'Review', currentKey: KEY }).act, true);
+});
+
+test('Status is normalized, and an unknown column is a loud stop (regression: F7)', () => {
+  assert.equal(normalizeStatus(' in  progress '), 'InProgress');
+  assert.equal(normalizeStatus('REVIEW'), 'Review');
+  assert.equal(normalizeStatus('todo'), 'TODO');
+  assert.equal(normalizeStatus('Blocked'), 'Blocked'); // unknown: kept verbatim for the error
+  assert.equal(normalizeStatus(null), '');
+  assert.equal(normalizeStatus(undefined), '');
+  assert.equal(isKnownStatus('In Progress'), true);
+  assert.equal(isKnownStatus('Blocked'), false);
+
+  // A human-typed column name no longer silently stops the item.
+  assert.equal(decideClaim({ status: 'in progress', currentKey: KEY }).act, true);
+  assert.equal(decideClaim({ status: 'Blocked', currentKey: KEY }).reason, 'unknown phase Blocked');
+  // Scan order matches non-canonical column names too, and never picks an unknown one.
+  assert.equal(pickScanItem([{ number: 3, status: 'in progress' }]).number, 3);
+  assert.equal(pickScanItem([{ number: 4, status: 'Blocked' }]), null);
+
+  const payload = {
+    data: { organization: { projectV2: { items: { nodes: [
+      { content: { number: 7 }, fieldValues: { nodes: [{ name: ' review ', field: { name: 'Status' } }] } },
+    ] } } } },
+  };
+  assert.equal(statusFromProjectItems(payload, 7), 'Review');
 });
 
 test('only trusted authors may steer or claim (regression: board-layer authorization)', () => {
