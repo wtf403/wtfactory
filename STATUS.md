@@ -1,7 +1,23 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 12: T-011 done)
+Last updated: 2026-12-11 (cycle 14: T-020…T-023 shipped; all research P0s closed)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
+
+## 0. Cycle 13–14 deliveries (all merged to `main`, green CI)
+
+- **T-017** (#62) App manifest minimized; **T-018** (#64) template-substitution validation;
+  **T-019** (#65) subprocess timeouts; **T-016** (#66) fail-closed AW + session preflight.
+- **T-020** (#67) App-token permissions now match the manifest (lock↔manifest test).
+- **T-021** (#70) App setup usable by non-maintainers: manifest inlined for `file://`,
+  slug ownership checked, installation id threaded into the ARC runbook.
+- **T-022** (#71) Board is the control plane: fixed `const status` reassignment that
+  broke every hint-less run, wired `--scan` (scheduled) via `pickScanItem`.
+- **T-023** (#72) ARC `githubConfigUrl` uses the repository URL; helm runbook no longer
+  overrides the generated file with `<OWNER>` placeholders.
+- Release tags: v0.1.16 … v0.1.22.
+- Verification per task: `npm test` (65 → 76 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
+  reports are stale and should be re-audited before the next cycle trusts them.
 
 ## 1. Verified project snapshot
 

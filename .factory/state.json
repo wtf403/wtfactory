@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 12,
-  "last_cycle_at": "2026-12-11T11:43:24.350Z",
-  "last_task": "T-011",
+  "cycle": 14,
+  "last_cycle_at": "2026-12-11T13:34:27.318Z",
+  "last_task": "T-023",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -257,7 +257,7 @@
       "priority": "P1",
       "phase": 5,
       "source": "board-layer.md, github-layer.md (same fail-open as the template)",
-      "status": "open",
+      "status": "done",
       "why": ".github/workflows/factory.md and .github/workflows/factory-session.yml still use ignore-if-missing: true, so this repo's own board access can silently degrade to GITHUB_TOKEN.",
       "acceptance": "Both workflows fail closed on missing App credentials (or have an explicit preflight that exits with a clear message), and the AW lock file is recompiled.",
       "verify": [
@@ -265,7 +265,8 @@
         "gh aw compile",
         "npm test"
       ],
-      "updated_at": "2026-12-11T11:43:24.350Z"
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #66 (606c9e9); npm test green, init dry run exit 0, doctor green."
     },
     {
       "id": "T-017",
@@ -273,14 +274,15 @@
       "priority": "P1",
       "phase": 5,
       "source": "github-layer.md (P1-2)",
-      "status": "open",
+      "status": "done",
       "why": "app-manifest.json grants secrets: write, variables: write, environments: write; a leaked APP_PRIVATE_KEY can read/modify repo secrets and variables.",
       "acceptance": "Manifest grants only contents/issues/pull-requests write, projects read/write, actions/checks read (plus what is proven necessary), and the reason for each is documented.",
       "verify": [
         "node -e \"JSON.parse(require('fs').readFileSync('templates/agent-factory/app-manifest.json'))\"",
         "npm test"
       ],
-      "updated_at": "2026-12-11T11:43:24.350Z"
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #62 (4ecb685); npm test green, init dry run exit 0, doctor green."
     },
     {
       "id": "T-018",
@@ -288,14 +290,15 @@
       "priority": "P1",
       "phase": 5,
       "source": "github-layer.md (P1-3)",
-      "status": "open",
+      "status": "done",
       "why": "renderFactory replaces __PROJECT_URL__/__RUNNER_LABEL__/__PI_MODEL__/__PI_GATEWAY_HOST__ verbatim; a newline in --runner/--pi-model/--pi-base injects arbitrary workflow YAML.",
       "acceptance": "Every substituted value is validated (single line, no whitespace for labels/hosts, URL parse for project URL) and renderFactory throws on an invalid value; unit tests cover a newline payload.",
       "verify": [
         "npm test",
         "node bin/wtfactory.js init wtf403/wtfactory --runner $'x\nruns-on: self-hosted' --dry-run"
       ],
-      "updated_at": "2026-12-11T11:43:24.350Z"
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #64 (eecc0d5); npm test green, init dry run exit 0, doctor green."
     },
     {
       "id": "T-019",
@@ -303,14 +306,67 @@
       "priority": "P2",
       "phase": 5,
       "source": "github-layer.md (P2), installer-flow.md",
-      "status": "open",
+      "status": "done",
       "why": "lib/gh.js spawnSync calls have no timeout; an unresponsive GitHub or credential prompt hangs the installer forever.",
       "acceptance": "gh() and the direct spawnSync calls in lib/setup.js have a timeout and surface a clear error on expiry.",
       "verify": [
         "npm test",
         "node bin/wtfactory.js doctor"
       ],
-      "updated_at": "2026-12-11T11:43:24.350Z"
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #65 (374230f); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-020",
+      "title": "Align App-token permissions between manifest and compiled workflow",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #67 (1008aef); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-021",
+      "title": "Make GitHub App creation work for non-maintainers",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #70 (0b2971e); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-022",
+      "title": "Make the board the control plane in the session controller",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #71 (32a2204); npm test green, init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-023",
+      "title": "Fix ARC githubConfigUrl and placeholder helm overrides",
+      "priority": "P0",
+      "phase": 3,
+      "source": "docs/research",
+      "verify": [
+        "npm test"
+      ],
+      "status": "done",
+      "updated_at": "2026-12-11T13:34:27.318Z",
+      "notes": "Merged in PR #72 (01bc8ac); npm test green, init dry run exit 0, doctor green."
     }
   ],
   "last_checks": {
