@@ -1,6 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prUrlFrom, openSetupPr, gatewayPolicy, gatewayHost } from '../lib/setup.js';
+import { prUrlFrom, openSetupPr, gatewayPolicy, gatewayHost, FACTORY_INSTALL_FILES, factoryFileContents } from '../lib/setup.js';
+
+test('the session controller is installed into target repos (regression: P0.1)', () => {
+  const dest = FACTORY_INSTALL_FILES.map((f) => f.to);
+  assert.ok(dest.includes('.github/factory/chat-session.mjs'));
+  assert.ok(dest.includes('.github/workflows/factory-session.yml'));
+  const files = factoryFileContents();
+  assert.equal(files.length, 2);
+  for (const f of files) {
+    assert.ok(f.body.length > 500, `${f.to} must ship real content`);
+    assert.equal(f.from, f.to, 'installed from the package copy of the same path');
+  }
+  const controller = files.find((f) => f.to.endsWith('chat-session.mjs')).body;
+  assert.match(controller, /claimState/);
+  const session = files.find((f) => f.to.endsWith('factory-session.yml')).body;
+  assert.match(session, /chat-session\.mjs --dispatch/);
+  assert.match(session, /PROJECT_URL/);
+});
+
+test('openSetupPr names the controller files in the PR body', () => {
+  const calls = [];
+  const run = (args) => { calls.push(args); return { status: 0, stdout: 'https://github.com/o/r/pull/7\n', stderr: '' }; };
+  openSetupPr({ repo: 'o/r', branch: 'b', base: 'main', boardUrl: 'https://b', extraFiles: ['.github/factory/chat-session.mjs'], run });
+  const body = calls[0][calls[0].indexOf('--body') + 1];
+  assert.match(body, /chat-session\.mjs/);
+});
 
 test('gatewayPolicy has no default endpoint (regression: P0-7)', () => {
   const p = gatewayPolicy('');

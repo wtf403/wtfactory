@@ -3,8 +3,8 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 9,
-  "last_cycle_at": "2026-12-11T11:18:03.969Z",
+  "cycle": 10,
+  "last_cycle_at": "2026-12-11T11:21:50.911Z",
   "last_task": "T-011",
   "backlog": [
     {
@@ -235,13 +235,15 @@
       "priority": "P1",
       "phase": 5,
       "source": "docs/research/github-layer.md (P0-3), installer-flow.md",
-      "status": "open",
+      "status": "done",
       "why": "chat-session.mjs and factory-session.yml exist in this repo but are never installed into target repos, so users get the phase workflow without the dispatcher.",
       "acceptance": "stepWorkflows copies the controller into target repos (or documents why not), and a dry run shows the files being installed.",
       "verify": [
         "node --check lib/setup.js",
         "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | head -30"
-      ]
+      ],
+      "notes": "stepWorkflows installs .github/factory/chat-session.mjs and .github/workflows/factory-session.yml from the package (single source, shipped via package.json files), adds them to the setup commit and PR body, and the dry run prints each installed file. test/setup.test.js asserts both ship with real content.",
+      "updated_at": "2026-12-11T11:21:24.038Z"
     }
   ],
   "last_checks": {
