@@ -56,8 +56,8 @@ function controllerEnv(extra = {}) {
   return env;
 }
 
-function runController(script, env) {
-  return spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
+function runController(script, env, args = []) {
+  return spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
 }
 
 /** The controller prints its decision as a pretty JSON object, then a plan line. */
@@ -110,6 +110,50 @@ test('red proof: the const-status regression makes the same run crash', () => {
     assert.equal(r.status, 0);
     assert.match(r.stderr, /Assignment to constant variable/);
     assert.equal(decisionOf(r.stdout).decision.act, false);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('--dispatch claims only when it dispatches, and a failed dispatch releases the claim (regression: F4)', () => {
+  const fake = installFakeGh({
+    boardJson: BOARD,
+    issueComments: COMMENTS,
+    runList: [],
+    prList: [],
+    dispatchFail: true,
+    dispatchError: 'workflow factory.lock.yml not found on the default branch',
+  });
+  try {
+    const r = runController(CONTROLLER, controllerEnv(), ['--dispatch']);
+    assert.equal(r.status, 1, 'a failed dispatch is a failed session');
+    assert.match(r.stderr, /not-on-default-branch/);
+    const bodies = fake.calls()
+      .filter((c) => c[0] === 'issue' && c[1] === 'comment')
+      .map((c) => c[c.indexOf('--body') + 1]);
+    assert.equal(bodies.length, 3, `claim, release and remedy expected, got:\n${bodies.join('\n')}`);
+    assert.match(bodies[0], /^<!-- factory-session:o\/r#7@no-head:codex:InProgress -->/);
+    assert.match(bodies[1], /^<!-- factory-release:o\/r#7@no-head:codex:InProgress -->/);
+    assert.match(bodies[1], /not-on-default-branch/);
+    assert.match(bodies[2], /not on the default branch yet/);
+    // The claim was written before the dispatch attempt, never after a decision to skip.
+    const order = fake.calls().map((c) => c.join(' '));
+    assert.ok(order.findIndex((c) => c.startsWith('workflow run')) > order.findIndex((c) => c.startsWith('issue comment')));
+  } finally {
+    fake.restore();
+  }
+});
+
+test('--dispatch on success posts the claim and runs the workflow once', () => {
+  const fake = installFakeGh({ boardJson: BOARD, issueComments: COMMENTS, runList: [], prList: [] });
+  try {
+    const r = runController(CONTROLLER, controllerEnv(), ['--dispatch']);
+    assert.equal(r.status, 0, `exit 0 expected\nstderr:\n${r.stderr}`);
+    const calls = fake.calls().map((c) => c.join(' '));
+    assert.equal(calls.filter((c) => c.startsWith('workflow run')).length, 1);
+    const claim = fake.calls().find((c) => c[0] === 'issue' && c[1] === 'comment');
+    assert.match(claim[claim.indexOf('--body') + 1], /^<!-- factory-session:o\/r#7@no-head:codex:InProgress -->/);
+    assert.equal(calls.some((c) => c.includes('factory-release:')), false);
   } finally {
     fake.restore();
   }
