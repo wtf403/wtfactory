@@ -63,8 +63,10 @@ Installer / GitHub layer:
 - Default model gateway was plaintext HTTP to a hard-coded public IP → **FIXED (T-010)**: no default;
   `gatewayPolicy()` requires an explicit https URL, refuses non-loopback http unless `--insecure-http`,
   and warns whenever http is used.
-- Session controller installed into target repos: still open (T-015), but the controller itself now
-  reads the board, honours claim release and TTL, and filters untrusted commenters (T-008, T-009).
+- Session controller now ships with the installer → **FIXED (T-015)**: `stepWorkflows` writes
+  `.github/factory/chat-session.mjs` and `.github/workflows/factory-session.yml` from the package into
+  the setup PR. The controller reads the board, honours claim release and TTL, and filters untrusted
+  commenters (T-008, T-009).
 
 ARC runner:
 - Default runner group is the scale-set name (`arc-factory`), which normally does not exist → registration fails.
@@ -405,3 +407,27 @@ except loopback or an explicit `--insecure-http`, and any http use warns (the ke
 `cmdInit` applies it before any GitHub call (real run exits 1 on error), keeps a `<model-gateway>`
 placeholder for dry runs, and `--help`/README document that there is no default.
 Files: bin/wtfactory.js, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json
+
+### [T-015] Ship the session controller to target repos
+Status: DONE
+Evidence:
+  $ npm pack --dry-run
+  npm notice 17.9kB .github/factory/chat-session.mjs
+  npm notice 1.4kB .github/workflows/factory-session.yml
+
+  $ npm test
+  ✔ the session controller is installed into target repos (regression: P0.1)
+  ✔ openSetupPr names the controller files in the PR body
+  ℹ tests 33 · pass 33 · fail 0   (exit 0)
+
+  $ PI_PROVIDER_BASE_URL=https://gw.example.com node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  ◇  Agentic workflow (AW) + session controller
+  │  (dry) install .github/factory/chat-session.mjs
+  │  (dry) install .github/workflows/factory-session.yml
+Acceptance: stepWorkflows copies the controller into target repos (or documents why not), and a dry
+run shows the files being installed.
+Fix: `FACTORY_INSTALL_FILES` + `factoryFileContents()` read the repo's own controller and session
+workflow; both are shipped in the tarball through package.json `files` (single source, no template
+copy to drift). stepWorkflows writes them, adds them to the setup commit and PR body, and the dry run
+prints each installed file.
+Files: lib/setup.js, package.json, test/setup.test.js, STATUS.md, .factory/state.json
