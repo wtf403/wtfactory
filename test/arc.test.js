@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor } from '../lib/arc.js';
@@ -78,4 +78,18 @@ test('githubConfigUrlFor uses the repo URL and refuses a bare user URL (regressi
   assert.equal(githubConfigUrlFor({ owner: 'acme', run: () => 'Organization' }), 'https://github.com/acme');
   assert.throws(() => githubConfigUrlFor({ owner: 'wtf403', run: () => 'User' }), /--repo wtf403\/REPO/);
   assert.throws(() => githubConfigUrlFor({ owner: 'x', run: () => '' }), /--repo x\/REPO/);
+});
+
+test('writeScaleSet keeps a customized file unless forced (regression: I-6)', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'arc-force-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const opts = { githubConfigUrl: 'https://github.com/acme/repo', setName: 'r' };
+  const p = writeScaleSet(dir, opts);
+  writeFileSync(p, 'custom: true\n');
+  assert.throws(() => writeScaleSet(dir, opts), /--force/);
+  assert.equal(readFileSync(p, 'utf8'), 'custom: true\n');
+  writeScaleSet(dir, opts, { force: true });
+  assert.equal(readFileSync(p, 'utf8'), renderScaleSet(opts));
+  // Identical content is a no-op, not an error.
+  writeScaleSet(dir, opts);
 });

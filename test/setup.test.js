@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   prUrlFrom,
   openSetupPr,
+  findOpenPr,
   gatewayPolicy,
   gatewayHost,
   preflight,
@@ -211,4 +212,13 @@ test('renderFactory rejects values that are not the expected shape', () => {
   for (const [field, value] of Object.entries(bad)) {
     assert.throws(() => renderFactory({ ...VALID_TEMPLATE_VALUES, [field]: value }), undefined, field);
   }
+});
+
+test('findOpenPr reuses an existing open setup PR (regression: I-6)', () => {
+  const calls = [];
+  const run = (args) => { calls.push(args); return [{ url: 'https://github.com/o/r/pull/9' }]; };
+  assert.equal(findOpenPr({ repo: 'o/r', head: 'factory/setup', run }), 'https://github.com/o/r/pull/9');
+  assert.deepEqual(calls[0].slice(0, 6), ['pr', 'list', '--repo', 'o/r', '--head', 'factory/setup']);
+  assert.equal(findOpenPr({ repo: 'o/r', head: 'factory/setup', run: () => [] }), null);
+  assert.equal(findOpenPr({ repo: 'o/r', head: 'factory/setup', run: () => null }), null);
 });
