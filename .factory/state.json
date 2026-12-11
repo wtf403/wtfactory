@@ -1117,6 +1117,20 @@
       ],
       "updated_at": "2026-12-11T18:19:04.368Z",
       "notes": "stepWorkflows takes scaleSet options, renders the scale set with the same validation as wtfactory arc, ships it at the repo root in the setup PR and lists it in the dry-run plan; stepRunner no longer falls back to process.cwd(). Helm instructions now say the file ships with the setup PR. Test: stepRunner writes nothing to the cwd, an explicit outDir still writes, and the dry-run plan includes the file. npm test 171/171."
+    },
+    {
+      "id": "T-072",
+      "title": "Integration-test the session controller against a fake board",
+      "priority": "P2",
+      "phase": 5,
+      "source": "PR #61 (closed: fix already landed as T-022, test idea kept)",
+      "status": "open",
+      "why": "The controller main() path (board read -> claim decision -> dispatch plan) is only unit-tested piecewise. A subprocess test with a fake gh and a board payload, no FACTORY_STATUS hint, would catch reassignment/crash regressions end to end.",
+      "acceptance": "A test spawns .github/factory/chat-session.mjs with GITHUB_REPOSITORY/FACTORY_NUMBER/PROJECT_URL set and a fake gh on PATH that answers the GraphQL board query, comments and run list; it asserts exit 0, no crash on stderr, and the expected decision. Proven red against a reintroduced const-reassignment.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T18:20:20.176Z"
     }
   ],
   "last_checks": {
