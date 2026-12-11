@@ -20,7 +20,7 @@
  * Input is the standard GitHub event payload ($GITHUB_EVENT_PATH); no event
  * field is passed as an env var, so a multi-line PR body cannot break a run.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 export const STATUSES = ['TODO', 'Analytics', 'InProgress', 'Test', 'Review', 'Completed'];
@@ -78,6 +78,114 @@ export function mergeRiskFrom(body) {
   return MERGE_RISKS.find((r) => r.toLowerCase() === v) || null;
 }
 
+/**
+ * Repository policy (`.github/factory-policy.yml`): the auto-approval
+ * boundaries for delivery pull requests. The defaults are autonomy-first (a
+ * dark factory merges everything it can verify); a repo tightens them.
+ *
+ *   auto_approve:
+ *     max_merge_risk: Medium     # Low | Medium | High
+ *     max_changed_lines: 400
+ *   protected_paths:             # always human review
+ *     - lib/auth/
+ *     - database/migrations/
+ */
+export const DEFAULT_POLICY = { maxMergeRisk: 'High', maxChangedLines: 1500, protectedPaths: [] };
+
+const RISK_RANK = { Low: 0, Medium: 1, High: 2 };
+
+function unquote(value) {
+  const v = String(value ?? '').trim();
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) return v.slice(1, -1);
+  return v;
+}
+
+/**
+ * Parse the small YAML subset the policy uses (one nested map, string lists).
+ * Unknown keys are ignored and a malformed value keeps the default: a policy
+ * file can only ever tighten what is understood, never widen it silently.
+ */
+export function parsePolicy(text) {
+  const out = { ...DEFAULT_POLICY, protectedPaths: [] };
+  let section = '';
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/(^|\s)#.*$/, '').trimEnd();
+    if (!line.trim()) continue;
+    const item = /^\s*-\s*(.+)$/.exec(line);
+    if (item) {
+      if (section === 'protected_paths') out.protectedPaths.push(unquote(item[1]));
+      continue;
+    }
+    const kv = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(line);
+    if (!kv) continue;
+    const [, indent, key, restRaw] = kv;
+    const keyNorm = key.toLowerCase().replace(/-/g, '_');
+    const rest = unquote(restRaw);
+    if (!rest) { section = indent === '' ? keyNorm : section; continue; }
+    section = '';
+    if (keyNorm === 'max_merge_risk') {
+      out.maxMergeRisk = MERGE_RISKS.find((r) => r.toLowerCase() === rest.toLowerCase()) || out.maxMergeRisk;
+    } else if (keyNorm === 'max_changed_lines') {
+      const n = Number(rest);
+      if (Number.isFinite(n) && n >= 0) out.maxChangedLines = n;
+    }
+  }
+  return out;
+}
+
+/** Load the policy from a repo root, or the defaults when the file is absent. */
+export function loadPolicy(root = '.') {
+  const path = `${String(root).replace(/\/$/, '')}/.github/factory-policy.yml`;
+  return existsSync(path) ? parsePolicy(readFileSync(path, 'utf8')) : { ...DEFAULT_POLICY, protectedPaths: [] };
+}
+
+/** Does a changed file match a protected path (exact, directory prefix, or glob)? */
+export function matchesPath(file, pattern) {
+  const f = String(file || '').replace(/^\.\//, '');
+  const p = String(pattern || '').replace(/^\.\//, '');
+  if (!f || !p) return false;
+  if (p.endsWith('/')) return f.startsWith(p) || f === p.slice(0, -1);
+  if (!p.includes('*')) return f === p || f.startsWith(`${p}/`);
+  const re = new RegExp(`^${p
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '\u0000')
+    .replace(/\*\*/g, '\u0001')
+    .replace(/\*/g, '\u0002')
+    .replace(/\u0000/g, '(?:.*/)?')
+    .replace(/\u0001/g, '.*')
+    .replace(/\u0002/g, '[^/]*')}$`);
+  return re.test(f);
+}
+
+/**
+ * Whether a delivery pull request falls outside the auto-approval boundaries.
+ * `filesError` fails closed: if the changed files cannot be read, a protected
+ * path cannot be ruled out, so the PR is not moved to Test.
+ */
+export function policyReview({ policy = DEFAULT_POLICY, changedLines = 0, files = [], mergeRisk, filesError } = {}) {
+  const reasons = [];
+  if (mergeRisk && RISK_RANK[mergeRisk] > RISK_RANK[policy.maxMergeRisk]) {
+    reasons.push(`merge risk ${mergeRisk} exceeds ${policy.maxMergeRisk}`);
+  }
+  if (policy.maxChangedLines && changedLines > policy.maxChangedLines) {
+    reasons.push(`${changedLines} changed lines exceeds ${policy.maxChangedLines}`);
+  }
+  const hit = new Set();
+  for (const file of files) {
+    for (const pattern of policy.protectedPaths) {
+      if (matchesPath(file, pattern) && !hit.has(file)) { hit.add(file); reasons.push(`protected path ${file}`); }
+    }
+  }
+  if (filesError) reasons.push(`changed files could not be read: ${filesError}`);
+  return { required: reasons.length > 0, reasons };
+}
+
+/** Changed file names of a pull request, one per line. */
+export function listChangedFiles(repo, number, run = ghText) {
+  const out = run(['api', `repos/${repo}/pulls/${number}/files`, '--paginate', '--jq', '.[].filename']);
+  return String(out || '').split('\n').map((s) => s.trim()).filter(Boolean);
+}
+
 /** Issue numbers a pull request claims to close ("Closes #12", "Fixes: #7"). */
 export function linkedNumbers({ title = '', body = '' } = {}) {
   const text = `${title}\n${body}`;
@@ -118,9 +226,11 @@ export function prItemNumber(items = [], { prNumber, title, body } = {}) {
 
 /**
  * The field updates one event implies for one board item, plus the reasons a
- * move was refused (logged, never silent).
+ * move was refused (logged, never silent). A pull request outside the
+ * repository policy's auto-approval boundaries goes to `Review` instead of
+ * `Test`, with the reason recorded in `Blocker Reason`.
  */
-export function planSync({ item, event, action, merged, conclusion, runEvent, mergeRisk } = {}) {
+export function planSync({ item, event, action, merged, conclusion, runEvent, mergeRisk, policy, files = [], changedLines = 0, filesError } = {}) {
   const current = normalizeStatus(item?.status || '');
   const blocked = Boolean(item?.blocked);
   const updates = [];
@@ -138,7 +248,19 @@ export function planSync({ item, event, action, merged, conclusion, runEvent, me
     updates.push({ field: 'Merge Risk', value: mergeRisk });
   }
 
-  const target = targetStatus({ event, action, merged });
+  let target = targetStatus({ event, action, merged });
+  if (event === 'pull_request' && target === 'Test') {
+    const review = policyReview({ policy, changedLines, files, mergeRisk, filesError });
+    if (review.required) {
+      target = 'Review';
+      const reason = `policy: human review required (${review.reasons.join('; ')})`;
+      notes.push(reason);
+      if (current !== 'Completed' && item?.blockerReason !== reason) updates.push({ field: 'Blocker Reason', value: reason });
+    } else if (current !== 'Completed' && String(item?.blockerReason || '').startsWith('policy:')) {
+      updates.push({ field: 'Blocker Reason', value: '' });
+    }
+  }
+
   if (target) {
     const curRank = STATUS_RANK[current];
     if (blocked) notes.push(`labeled blocked: keeping ${current || 'unset'}`);
@@ -170,6 +292,8 @@ export function eventInfo(payload = {}, eventName = '') {
     title: pr.title || '',
     body: pr.body || '',
     mergeRisk: mergeRiskFrom(pr.body),
+    changedLines: (Number(pr.additions) || 0) + (Number(pr.deletions) || 0),
+    changedFiles: Number(pr.changed_files) || 0,
     issueNumber: Number(issue.number) || null,
   };
 }
@@ -209,7 +333,7 @@ export function parseBoard(payload) {
   for (const node of conn?.items?.nodes || []) {
     const number = node?.content?.number;
     if (number === undefined || number === null) continue;
-    const item = { id: node.id || null, number: Number(number), status: null, blocked: false, pr: null, ciStatus: null, mergeRisk: null };
+    const item = { id: node.id || null, number: Number(number), status: null, blocked: false, pr: null, ciStatus: null, mergeRisk: null, blockerReason: null };
     const labels = (node.content.labels?.nodes || []).map((l) => String(l?.name || '').toLowerCase());
     item.blocked = labels.includes('blocked');
     for (const fv of node.fieldValues?.nodes || []) {
@@ -220,6 +344,7 @@ export function parseBoard(payload) {
       else if (name === 'PR') item.pr = value;
       else if (name === 'CI Status') item.ciStatus = value;
       else if (name === 'Merge Risk') item.mergeRisk = value;
+      else if (name === 'Blocker Reason') item.blockerReason = value;
     }
     items.push(item);
   }
@@ -243,7 +368,7 @@ export function textArgs({ projectId, itemId, fieldId, value }) {
  * moves refused. A GraphQL error throws: unlike dispatch telemetry this is the
  * whole job of the run, so a failure must be visible in the workflow.
  */
-export function syncBoard({ projectUrl, info, run = ghJson, log = (m) => console.log(m) }) {
+export function syncBoard({ projectUrl, info, policy, run = ghJson, log = (m) => console.log(m) }) {
   const coords = parseProjectUrl(projectUrl);
   if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
   const payload = run([
@@ -269,7 +394,7 @@ export function syncBoard({ projectUrl, info, run = ghJson, log = (m) => console
     return { number, written: [], notes: [] };
   }
 
-  const { updates, notes } = planSync({ item, ...info });
+  const { updates, notes } = planSync({ item, ...info, policy });
   for (const note of notes) log(`#${number}: ${note}`);
   const written = [];
   for (const update of updates) {
@@ -297,6 +422,13 @@ export function ghJson(args) {
   return JSON.parse(r.stdout || 'null');
 }
 
+/** gh with plain-text output (file lists, names). */
+export function ghText(args) {
+  const r = spawnSync('gh', args, { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error((r.stderr || r.stdout || 'gh failed').trim().slice(0, 2000));
+  return r.stdout || '';
+}
+
 function main() {
   const env = process.env;
   const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
@@ -305,7 +437,17 @@ function main() {
   if (!eventPath) throw new Error('GITHUB_EVENT_PATH is required (run this from a GitHub workflow)');
   const payload = JSON.parse(readFileSync(eventPath, 'utf8'));
   const info = eventInfo(payload, env.GITHUB_EVENT_NAME || '');
-  syncBoard({ projectUrl, info });
+  const policy = loadPolicy('.');
+  // The changed file list is only needed when a protected path is configured;
+  // if it cannot be read the policy review fails closed instead of guessing.
+  if (policy.protectedPaths.length && info.event === 'pull_request' && info.prNumber && env.GITHUB_REPOSITORY) {
+    try {
+      info.files = listChangedFiles(env.GITHUB_REPOSITORY, info.prNumber);
+    } catch (e) {
+      info.filesError = e.message;
+    }
+  }
+  syncBoard({ projectUrl, info, policy });
 }
 
 const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());

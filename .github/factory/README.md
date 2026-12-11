@@ -1,6 +1,6 @@
 # factory (installed)
 
-Installed by wtfactory. Seven files matter here:
+Installed by wtfactory. Eight files matter here:
 
     .github/workflows/factory.md                  the agentic workflow (source of truth)
     .github/workflows/factory.lock.yml            compiled; do not edit by hand
@@ -8,6 +8,7 @@ Installed by wtfactory. Seven files matter here:
     .github/workflows/factory-session.yml         dispatches one chat session per work item
     .github/factory/board-sync.mjs                delivery events -> board Status
     .github/workflows/factory-board-sync.yml      runs the board sync on PR/issue/check events
+    .github/factory-policy.yml                   auto-approval boundaries (only written when missing)
     .github/factory/README.md                     this file
 
 ## Credentials
@@ -60,6 +61,22 @@ own options). It never moves a card backward, never
 overwrites an item labeled `blocked` or parked in `Analytics`, and leaves an
 unknown Status alone. `Cost` is free-form text for a human or the harness to
 fill in.
+
+## Policy
+
+`.github/factory-policy.yml` sets the auto-approval boundaries the board sync
+enforces on pull requests:
+
+    auto_approve:
+      max_merge_risk: High      # Low | Medium | High
+      max_changed_lines: 1500
+    protected_paths:            # always human review
+      - lib/auth/
+
+A PR outside the boundaries moves to `Review` instead of `Test`, and the reason
+is written to `Blocker Reason`. The installer writes the default only when the
+repo has no policy yet, so a tuned policy is never overwritten. Defaults are
+autonomy-first; tighten them per repository.
 
 ## Working
 

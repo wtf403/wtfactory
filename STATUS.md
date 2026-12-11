@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 46: T-059 shipped)
+Last updated: 2026-12-11 (cycle 47: T-060 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -87,6 +87,12 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `pending/passed/failed/timed_out` options, so Projects V2 rejected every write. It now writes the
   option id (like `Status`) with the board's own vocabulary, `CI_STATUSES` is exported from
   `lib/board.js` and the sync test asserts every mapped value is one of its options.
+- **T-060** policy gating (ANALYSIS roadmap Phase 2.2): `.github/factory-policy.yml` sets the
+  auto-approval boundaries (max merge risk, max changed lines, protected paths) and
+  `board-sync.mjs` enforces them on pull requests: a PR outside them moves to `Review` instead of
+  `Test`, the reason is written to `Blocker Reason`, a stale policy blocker is cleared, and an
+  unreadable changed-file list fails closed. The installer writes the default policy only when the
+  target repo has none, so a tuned policy is never overwritten.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -194,13 +200,12 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 46 shipped T-059 (merge-risk rubric), the last locally verifiable item in the
-`docs/ANALYSIS.md` roadmap. `node scripts/factory-manager.mjs` reports "none ready" until a new task
-is added, and the research reports are now fully mined: every numbered P0/P1/P2 finding is either
-fixed or blocked. Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate:
-it ships standalone), the live board writes of T-045/T-047/T-048 (only verifiable on a live
-Projects V2 board), and the policy file of roadmap Phase 2.2 (`.github/factory-policy.yml`) which
-would need a product decision on auto-approval boundaries.
+Cycle 47 shipped T-060 (repository policy gating), the last item of the `docs/ANALYSIS.md` roadmap's
+Phase 2. `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
+standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
+board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
+job and a live AW run to verify.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1393,3 +1398,31 @@ reads the field, and writes it through the option id on pull-request events.
 Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
 lib/board.js, .github/factory/board-sync.mjs, docs/ANALYSIS.md, test/board.test.js,
 test/board-sync.test.js, STATUS.md, .factory/state.json
+
+### [T-060] Gate delivery pull requests on a repository policy file
+Status: DONE
+Source: docs/ANALYSIS.md roadmap Phase 2 item 2
+Evidence:
+  $ npm test
+  ℹ tests 155 · pass 155 · fail 0   (exit 0)
+
+  $ node --check .github/factory/board-sync.mjs && node --check lib/setup.js
+  (no output, exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  │  (dry) install .github/factory-policy.yml (only when missing)
+  └  Dry run complete — nothing changed   (exit 0)
+  $ node bin/wtfactory.js doctor
+  └  All good   (exit 0)
+Acceptance: A PR outside the repo policy's auto-approval boundaries moves to Review with the reason
+recorded, and a repo with no policy file keeps working with documented defaults.
+Fix: `board-sync.mjs` gained `DEFAULT_POLICY`, `parsePolicy` (the documented YAML subset; junk keeps
+the default), `loadPolicy`, `matchesPath` (directory prefix, exact file, `*`/`**` globs),
+`policyReview` (merge risk, changed lines, protected paths, fail-closed on an unreadable file list)
+and `listChangedFiles`. `planSync` sends a violating PR to `Review`, writes the reason to
+`Blocker Reason` (a policy blocker is cleared once the PR fits again), and `parseBoard` reads that
+field. The installer writes `templates/factory-policy.yml` to `.github/factory-policy.yml` only
+when the target repo has none; the repo's own policy keeps the dark-factory defaults.
+Files: .github/factory/board-sync.mjs, lib/setup.js, templates/factory-policy.yml,
+.github/factory-policy.yml, .github/factory/README.md, docs/ANALYSIS.md, test/board-sync.test.js,
+test/setup.test.js, STATUS.md, .factory/state.json

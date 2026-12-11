@@ -105,7 +105,9 @@ flowchart TD
      - **Two-Question Interrogation**: Least confident component + production failure mode.
      - **Unverified Assumptions Table**: Explicit list of edge cases not covered by automated tests.
    - Add `Merge Risk` single-select field to `lib/board.js`.
-2. **Repository Policy Gating**:
+2. **Repository Policy Gating** (DONE: `.github/factory-policy.yml` is read by
+   `board-sync.mjs`; a PR outside the boundaries moves to `Review` with the reason
+   in `Blocker Reason`, and the installer writes the default only when missing):
    - Introduce `.github/factory-policy.yml` defining auto-approval boundaries, max changed lines, and mandatory human review directories (e.g. `lib/auth/`, database migrations).
 
 ### Phase 3: Independent Verification (P2 - Next Cycle)
