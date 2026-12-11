@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installFakeGh } from './helpers/fake-gh.js';
 
 const bin = fileURLToPath(new URL('../bin/wtfactory.js', import.meta.url));
 
@@ -74,4 +75,29 @@ test('arc --force overwrites a customized scale set (regression: A12)', () => {
   const forced = run([...base, '--force'], { cwd: dir });
   assert.equal(forced.status, 0, forced.stderr);
   assert.match(readFileSync(file, 'utf8'), /runnerScaleSetName: "t-runner"/);
+});
+
+test('init finds the repository past flags, and accepts --repo (T-093)', () => {
+  const fake = installFakeGh({ oauthScopes: 'repo, workflow, project' });
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'wtfactory-init-args-'));
+    const plan = ['--dry-run', '--no-app', '--board-url', 'https://github.com/users/x/projects/1', '--pi-base', 'https://gw.example.com'];
+
+    // A flag before the repository no longer hides it.
+    const positionalRepo = run(['init', ...plan, 'acme/demo'], { cwd: dir });
+    assert.equal(positionalRepo.status, 0, `${positionalRepo.stdout}\n${positionalRepo.stderr}`);
+    assert.match(positionalRepo.stdout, /Dry run complete/);
+
+    // A flag's value is never mistaken for the repository.
+    const noRepo = run(['init', '--board-url', 'https://github.com/users/x/projects/1', '--dry-run'], { cwd: dir });
+    assert.equal(noRepo.status, 1);
+    assert.match(noRepo.stderr, /Usage/);
+
+    // --repo is an explicit alternative to the positional.
+    const viaFlag = run(['init', '--repo', 'acme/demo', ...plan], { cwd: dir });
+    assert.equal(viaFlag.status, 0, `${viaFlag.stdout}\n${viaFlag.stderr}`);
+    assert.match(viaFlag.stdout, /Dry run complete/);
+  } finally {
+    fake.restore();
+  }
 });

@@ -5,7 +5,7 @@ import * as clack from '@clack/prompts';
 import { preflight, stepApp, stepBoard, stepWorkflows, stepAdmissionLabel, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
-import { parseFlag, parseValue } from '../lib/args.js';
+import { parseFlag, parseValue, positional } from '../lib/args.js';
 
 // Single source of truth: the version shipped in package.json.
 const VERSION = createRequire(import.meta.url)('../package.json').version;
@@ -22,6 +22,7 @@ Usage:
   npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth, kubectl, helm)
 
 init options:
+  --repo <owner/name>   repository to install into (same as the positional)
   --app <slug>          GitHub App slug (default: ${DEFAULT_APP_SLUG})
   --manifest-code <c>   exchange the code GitHub shows after creating the App
                         (writes its private key and client id; no PEM paste)
@@ -123,7 +124,12 @@ Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
 }
 
 async function cmdInit() {
-  const repo = args[1];
+  // The repository is the first positional token, wherever it sits among the
+  // flags (a flag's value is never mistaken for it), or --repo explicitly.
+  const repo = value('repo', null) || positional(args, {
+    valueFlags: ['app', 'manifest-code', 'runner', 'namespace', 'runner-group', 'min-runners',
+      'max-runners', 'container-mode', 'board-title', 'pi-base', 'pi-model', 'board-url'],
+  });
   if (!repo || !repo.includes('/')) { console.error('Usage: npx wtfactory init OWNER/REPO [options]'); process.exit(1); }
   const dry = Boolean(flag('dry-run', false));
   const yes = Boolean(flag('yes', false));
