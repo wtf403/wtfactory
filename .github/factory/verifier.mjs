@@ -35,7 +35,6 @@ import { spawnSync } from 'node:child_process';
 import { linkedNumbers, loadPolicy, mergeRiskFrom, policyReview } from './board-sync.mjs';
 
 export const VERDICT_MARKER = '<!-- factory-verifier -->';
-export const DEFAULT_TEST_PATHS = ['test'];
 
 /** A path that belongs to the test harness (tests, fixtures, helpers). */
 export function isTestFile(file) {
@@ -168,17 +167,20 @@ export function testFileDiff(files = []) {
 
 /**
  * Files the oracle must restore and remove, given the base and head trees.
- * Restore every base file under the test paths (a helper can weaken a test just
- * as easily as the test itself); remove test files that only the pull request
- * has, so the oracle runs the old suite, not the new one.
+ * Restore every base file that belongs to the test harness (a helper can weaken
+ * a test just as easily as the test itself); remove test files that only the
+ * pull request has, so the oracle runs the old suite, not the new one.
+ * `isTestFile` decides by default, so `test/`, `tests/`, `__tests__/` and
+ * co-located `*.test.js` layouts all work; `testPaths` adds extra directories.
  */
-export function oraclePlan({ base = [], head = [], testPaths = DEFAULT_TEST_PATHS } = {}) {
-  const inPaths = (p) => testPaths.some((t) => {
+export function oraclePlan({ base = [], head = [], testPaths } = {}) {
+  const inPaths = (p) => (testPaths ?? []).some((t) => {
     const clean = String(t).replace(/\/$/, '');
     return p === clean || p.startsWith(`${clean}/`);
   });
-  const baseSet = new Set(base.filter(inPaths));
-  const headSet = new Set(head.filter(inPaths));
+  const isHarness = (p) => isTestFile(p) || inPaths(p);
+  const baseSet = new Set(base.filter(isHarness));
+  const headSet = new Set(head.filter(isHarness));
   return {
     restore: [...baseSet].sort(),
     remove: [...headSet].filter((p) => !baseSet.has(p)).sort(),
@@ -197,7 +199,7 @@ export function gitRun(args, { cwd = '.' } = {}) {
  * tree and the base package.json scripts, and the checkout's node_modules
  * linked so it runs offline. Returns what it restored.
  */
-export function prepareOracle({ repo = '.', base, head = 'HEAD', dir, testPaths = DEFAULT_TEST_PATHS, git = gitRun, log = () => {} }) {
+export function prepareOracle({ repo = '.', base, head = 'HEAD', dir, testPaths, git = gitRun, log = () => {} }) {
   if (!base) throw new Error('the base commit is required');
   if (!dir) throw new Error('a workspace directory is required');
   git(['worktree', 'add', '--detach', dir, head], { cwd: repo });
