@@ -160,6 +160,21 @@ test('renderFactory fills every template token', () => {
   assert.match(out, /acme-model/);
 });
 
+test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress, concurrency guard', () => {
+  const out = renderFactory({ projectUrl: 'u', runnerLabel: 'r', piModel: 'm', gatewayHost: 'gw.example.com' });
+  assert.doesNotMatch(out, /ignore-if-missing: true/);
+  assert.equal((out.match(/ignore-if-missing: false/g) || []).length, 2, 'both App blocks fail closed');
+  assert.match(out, /^concurrency:$/m);
+  const egress = out.split('network:')[1].split('runs-on:')[0];
+  for (const eco of ['defaults', 'github', 'node', 'python']) {
+    assert.match(egress, new RegExp(`^\\s+- ${eco}$`, 'm'), `${eco} stays allowed`);
+  }
+  for (const eco of ['containers', 'linux-distros', 'go', 'rust', 'ruby', 'java', 'dotnet', 'php',
+    'swift', 'dart', 'terraform', 'chrome', 'playwright', 'powershell', 'latex']) {
+    assert.doesNotMatch(egress, new RegExp(`^\\s+- ${eco}$`, 'm'), `${eco} must not be pre-allowed`);
+  }
+});
+
 test('stepBoard dry-run returns a placeholder instead of touching GitHub', async () => {
   assert.deepEqual(await stepBoard({ owner: 'acme', title: 'Board', dry: true }), { url: '<board-url>' });
 });

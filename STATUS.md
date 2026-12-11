@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 8: T-008, T-009, T-012, T-006 done)
+Last updated: 2026-12-11 (cycle 12: T-011 done)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 1. Verified project snapshot
@@ -474,21 +474,50 @@ other four reports); docs/README.md now indexes it so it is not lost again.
 Files: docs/README.md, STATUS.md, .factory/state.json
 
 ### [T-011] Harden template workflow (fail-closed, least privilege)
-Status: IN-PROGRESS (one part shipped, the rest needs a decision)
+Status: DONE
 Evidence:
-  $ # scratch compile of templates/factory.md after adding the concurrency guard
-  $ gh aw compile
-  ⚠ Compiled 1 workflow: 1 succeeded, 2 warnings
-  $ grep -n -A3 "gh-aw-conclusion-factory" .github/workflows/factory.lock.yml
-  1337:      group: "gh-aw-conclusion-factory-${{ github.event.inputs.issue_number || github.run_id }}"
-  1338:      cancel-in-progress: false
-  1339:      queue: max
+  $ node --check lib/setup.js
+  syntax OK
+
+  $ npm test
+  ✔ renderFactory ships a hardened AW: fail-closed App, least-privilege egress, concurrency guard
+  ℹ tests 55 · pass 55 · fail 0   (exit 0)
+
+  $ grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md
+  32:  bash: ["*"]
+  42:      ignore-if-missing: false
+  58:concurrency:
+  59:  job-discriminator: ${{ github.event.inputs.issue_number || github.run_id }}
+  65:    ignore-if-missing: false
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0)
+
+  $ # scratch compile of the rendered template (gh aw compile --approve)
+  ✓ .github/workflows/factory.md (138.9 KB)   # was 154.5 KB with the wide egress list
+  ⚠ Compiled 1 workflow: 1 succeeded, 1 warning
+  $ grep -c registry.npmjs.org .github/workflows/factory.lock.yml   → 4 (node kept)
+  $ grep -c pypi.org .github/workflows/factory.lock.yml             → 4 (python kept)
+  $ grep -c crates.io .github/workflows/factory.lock.yml            → 0 (rust removed)
+  $ grep -c proxy.golang.org .github/workflows/factory.lock.yml     → 0 (go removed)
+
+  $ # is a narrower bash list possible on the pi engine?
+  $ gh aw compile   # with bash: ["git", "gh", "node", "npm"]
+  ✗ error: engine 'pi' does not support bash command allow-listing ... switch to an engine
+    that supports this feature (copilot, claude, or gemini)
 Acceptance: Template uses least-privilege bash/egress allowlists, fails closed when credentials are
 missing, and has a concurrency guard; changes are documented.
-Done: the template now carries the same `concurrency: job-discriminator` guard as this repo's AW.
-Remaining (needs a human decision and a live AW run, not local guesses):
-  - `ignore-if-missing: false` would make the GitHub App mandatory, but `init` explicitly allows
-    skipping it (`--no-app`, optional key prompt). Decide whether wtfactory requires an App.
-  - A narrowed `bash`/`network.allowed` list cannot be validated without running the AW; an
-    under-provisioned allowlist silently breaks the agent at a later step. Needs a real run to test.
-Files: templates/factory.md, STATUS.md, .factory/state.json
+Decisions (this is the "human decision" the earlier cycle deferred; the factory owns it now):
+  - App credentials fail closed: both `tools.github.github-app` and `safe-outputs.github-app` are
+    `ignore-if-missing: false`. The board is Projects V2, which GITHUB_TOKEN cannot read, so a missing
+    App key must stop the run at activation instead of degrading silently mid-phase. The installer's
+    key prompt now says so (skipping still only makes sense when APP_PRIVATE_KEY already exists).
+  - Egress is a least-privilege baseline: `defaults, github, node, python` + the gateway host. The old
+    list pre-allowed ~30 ecosystems (go, rust, java, terraform, chrome, playwright, ...). `defaults`
+    already carries common package infrastructure; a target repo that needs another ecosystem adds one
+    line. Verified by compiling: npm/pypi domains remain, crates.io/goproxy are gone.
+  - `bash: ["*"]` stays, explicitly: the pi engine cannot enforce a command allowlist (compile error,
+    above), so a shorter list would be security theatre. Containment is egress + safe-outputs.
+  - The concurrency guard (job-discriminator) was already shipped in cycle 11.
+Files: templates/factory.md, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json
+

@@ -4,7 +4,7 @@
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
   "cycle": 12,
-  "last_cycle_at": "2026-12-11T11:35:56.990Z",
+  "last_cycle_at": "2026-12-11T11:43:24.350Z",
   "last_task": "T-011",
   "backlog": [
     {
@@ -175,15 +175,15 @@
       "priority": "P1",
       "phase": 5,
       "source": "docs/research/installer-flow.md, github-layer.md",
-      "status": "open",
+      "status": "done",
       "why": "templates/factory.md is broad/fail-open: bash [\"*\"], a huge egress allowlist, ignore-if-missing: true, no concurrency guard.",
       "acceptance": "Template uses least-privilege bash/egress allowlists, fails closed when credentials are missing, and has a concurrency guard; changes are documented.",
       "verify": [
         "node --check lib/setup.js",
         "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
       ],
-      "notes": "PARTIAL: added the concurrency guard (job-discriminator) to templates/factory.md, compile-verified with gh aw v0.88.7. Remaining needs a human product decision + a live AW run: (a) ignore-if-missing:false makes the GitHub App mandatory, but the installer allows skipping it; (b) a narrowed bash/egress allowlist cannot be validated locally and under-provisioning silently breaks the agent.",
-      "updated_at": "2026-12-11T11:35:51.931Z"
+      "notes": "DONE: App credentials fail closed (ignore-if-missing: false in tools.github and safe-outputs); egress narrowed to defaults/github/node/python + gateway (compile-verified 154.5 -> 138.9 KB, crates.io/goproxy gone, npm/pypi kept); bash stays [\"*\"] because the pi engine rejects a command allowlist at compile time; concurrency guard was already shipped. New regression test; npm test 55/55; dry run exit 0.",
+      "updated_at": "2026-12-11T11:43:24.350Z"
     },
     {
       "id": "T-012",
@@ -250,6 +250,67 @@
       ],
       "notes": "stepWorkflows installs .github/factory/chat-session.mjs and .github/workflows/factory-session.yml from the package (single source, shipped via package.json files), adds them to the setup commit and PR body, and the dry run prints each installed file. test/setup.test.js asserts both ship with real content.",
       "updated_at": "2026-12-11T11:21:24.038Z"
+    },
+    {
+      "id": "T-016",
+      "title": "Harden this repo's own AW + session workflow",
+      "priority": "P1",
+      "phase": 5,
+      "source": "board-layer.md, github-layer.md (same fail-open as the template)",
+      "status": "open",
+      "why": ".github/workflows/factory.md and .github/workflows/factory-session.yml still use ignore-if-missing: true, so this repo's own board access can silently degrade to GITHUB_TOKEN.",
+      "acceptance": "Both workflows fail closed on missing App credentials (or have an explicit preflight that exits with a clear message), and the AW lock file is recompiled.",
+      "verify": [
+        "grep -n ignore-if-missing .github/workflows/factory.md .github/workflows/factory-session.yml",
+        "gh aw compile",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T11:43:24.350Z"
+    },
+    {
+      "id": "T-017",
+      "title": "Minimize the GitHub App manifest permissions",
+      "priority": "P1",
+      "phase": 5,
+      "source": "github-layer.md (P1-2)",
+      "status": "open",
+      "why": "app-manifest.json grants secrets: write, variables: write, environments: write; a leaked APP_PRIVATE_KEY can read/modify repo secrets and variables.",
+      "acceptance": "Manifest grants only contents/issues/pull-requests write, projects read/write, actions/checks read (plus what is proven necessary), and the reason for each is documented.",
+      "verify": [
+        "node -e \"JSON.parse(require('fs').readFileSync('templates/agent-factory/app-manifest.json'))\"",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T11:43:24.350Z"
+    },
+    {
+      "id": "T-018",
+      "title": "Reject YAML injection through template substitution",
+      "priority": "P1",
+      "phase": 5,
+      "source": "github-layer.md (P1-3)",
+      "status": "open",
+      "why": "renderFactory replaces __PROJECT_URL__/__RUNNER_LABEL__/__PI_MODEL__/__PI_GATEWAY_HOST__ verbatim; a newline in --runner/--pi-model/--pi-base injects arbitrary workflow YAML.",
+      "acceptance": "Every substituted value is validated (single line, no whitespace for labels/hosts, URL parse for project URL) and renderFactory throws on an invalid value; unit tests cover a newline payload.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --runner $'x\nruns-on: self-hosted' --dry-run"
+      ],
+      "updated_at": "2026-12-11T11:43:24.350Z"
+    },
+    {
+      "id": "T-019",
+      "title": "Add timeouts to gh/git subprocess calls",
+      "priority": "P2",
+      "phase": 5,
+      "source": "github-layer.md (P2), installer-flow.md",
+      "status": "open",
+      "why": "lib/gh.js spawnSync calls have no timeout; an unresponsive GitHub or credential prompt hangs the installer forever.",
+      "acceptance": "gh() and the direct spawnSync calls in lib/setup.js have a timeout and surface a clear error on expiry.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js doctor"
+      ],
+      "updated_at": "2026-12-11T11:43:24.350Z"
     }
   ],
   "last_checks": {

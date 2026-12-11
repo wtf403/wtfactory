@@ -25,6 +25,10 @@ engine:
     OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 tools:
   cli-proxy: true
+  # The pi engine cannot enforce a bash allowlist: `gh aw compile` rejects a
+  # specific command list with "engine 'pi' does not support bash command
+  # allow-listing". Shell access is therefore explicit and unrestricted;
+  # containment comes from the egress allowlist and safe-outputs below.
   bash: ["*"]
   github:
     mode: gh-proxy
@@ -32,44 +36,20 @@ tools:
     github-app:
       client-id: ${{ vars.APP_ID }}
       private-key: ${{ secrets.APP_PRIVATE_KEY }}
-      ignore-if-missing: true
+      # Fail closed: the board is read through Projects V2, which GITHUB_TOKEN
+      # cannot reach. A missing App key must stop the run, not silently
+      # degrade to a token that cannot see the board.
+      ignore-if-missing: false
+# Least privilege egress: only what the workflow itself needs. `defaults`
+# already covers common package infrastructure; `node` and `python` cover the
+# usual install/test steps. Add an ecosystem (go, rust, ...) here when a target
+# repository needs it.
 network:
   allowed:
     - defaults
     - github
-    - containers
-    - linux-distros
-    - dev-tools
-    - python
-    - python-native
     - node
-    - node-cdns
-    - go
-    - rust
-    - ruby
-    - java
-    - kotlin
-    - scala
-    - dotnet
-    - php
-    - perl
-    - swift
-    - dart
-    - deno
-    - elixir
-    - haskell
-    - clojure
-    - lua
-    - r
-    - julia
-    - zig
-    - ocaml
-    - powershell
-    - terraform
-    - latex
-    - fonts
-    - chrome
-    - playwright
+    - python
     - __PI_GATEWAY_HOST__
 runs-on: __RUNNER_LABEL__
 runner:
@@ -81,7 +61,8 @@ safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
     private-key: ${{ secrets.APP_PRIVATE_KEY }}
-    ignore-if-missing: true
+    # Same fail-closed rule as tools.github: no silent GITHUB_TOKEN fallback.
+    ignore-if-missing: false
   create-issue:
     title-prefix: "[task] "
     max: 6
