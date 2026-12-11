@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+// Node < 19 has no global WebCrypto; the Worker runtime always does.
+if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 import { generateKeyPair, exportPKCS8 } from "jose";
 import { authorizeClaims, createHandler, mintToken } from "../src/worker.js";
 const now = Math.floor(Date.now() / 1000);

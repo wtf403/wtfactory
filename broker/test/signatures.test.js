@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+// Node < 19 has no global WebCrypto; the Worker runtime always does.
+if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 import { generateKeyPair, SignJWT, jwtVerify, exportPKCS8 } from "jose";
 import { createHandler, mintToken, verifyOidc } from "../src/worker.js";
 test("signed OIDC issuer audience expiry and signature verification failures are denied", async () => {
