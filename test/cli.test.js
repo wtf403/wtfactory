@@ -26,6 +26,24 @@ test('arc without --org still fails with usage', () => {
   assert.match(r.stderr, /Usage/);
 });
 
+test('a flag that needs a value never becomes the string "true" (regression: flag parser)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-flag-'));
+  const noValue = run(['arc', '--org'], { cwd: dir });
+  assert.equal(noValue.status, 1);
+  assert.match(`${noValue.stdout}${noValue.stderr}`, /--org needs a value/);
+
+  const noNumber = run(['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--max-runners'], { cwd: dir });
+  assert.equal(noNumber.status, 1);
+  assert.match(`${noNumber.stdout}${noNumber.stderr}`, /--max-runners needs a value/);
+});
+
+test('--name=value is accepted (regression: flag parser)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-inline-'));
+  const r = run(['arc', '--org=wtf403', '--repo=wtf403/wtfactory', '--runner=inline-runner'], { cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(join(dir, 'arc-scaleset.yaml'), 'utf8'), /runnerScaleSetName: "inline-runner"/);
+});
+
 test('arc --force overwrites a customized scale set (regression: A12)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wtfactory-arc-cli-'));
   // --repo keeps githubConfigUrlFor off the network (no `gh api users/...`).

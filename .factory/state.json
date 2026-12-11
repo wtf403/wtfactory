@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T18:00:54.463Z",
- "last_task": "T-067",
+ "last_cycle_at": "2026-12-11T18:03:11.752Z",
+ "last_task": "T-068",
  "backlog": [
   {
    "id": "T-001",
@@ -1054,6 +1054,21 @@
    ],
    "updated_at": "2026-12-11T18:00:54.463Z",
    "notes": "test/setup.test.js: required set = FACTORY_INSTALL_FILES froms + the factory/arc/policy templates + the App manifest assets; a small glob matcher handles exact paths and dir/**/*. Proven red by dropping .github/workflows/factory-board-sync.yml from package.json files, green after restore. npm test 157/157."
+  },
+  {
+   "id": "T-068",
+   "title": "Make the CLI flag parser strict",
+   "priority": "P2",
+   "phase": 2,
+   "source": "docs/research/installer-flow.md (P2 flag parser)",
+   "status": "done",
+   "why": "A valueless value flag became boolean true: --app produced the App URL /apps/true, and --max-runners became 1 via Number(true). --name=value was not accepted at all.",
+   "acceptance": "Value flags accept --name value and --name=value, a missing value exits 1 naming the flag, and boolean flags are unchanged.",
+   "verify": [
+    "npm test"
+   ],
+   "updated_at": "2026-12-11T18:03:11.752Z",
+   "notes": "bin/wtfactory.js: flag() now reads --name=value; a new value() helper errors on a missing/empty value and every value-taking option uses it (owner, org, repo, runner, namespace, runner-group, max-runners, container-mode, app, manifest-code, board-title, board-url, pi-base, pi-model). Boolean flags (dry-run, yes, force, no-app, insecure-http, help) keep flag(). test/cli.test.js covers --org alone, --max-runners alone and --name=value. npm test 160/160."
   }
  ],
  "last_checks": {

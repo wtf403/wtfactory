@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 53: T-067 published file set pinned)
+Last updated: 2026-12-11 (cycle 54: T-068 CLI flag parser strict)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -135,6 +135,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   (`factory.md`, `factory-policy.yml`, `arc-scaleset.yaml`, the App manifest assets) and asserts each
   is matched by `package.json files` and exists on disk. Proven red by removing one `files` entry,
   green after restoring it. `npm test` 157/157.
+- **T-068** the CLI flag parser is strict: a valueless value flag no longer becomes boolean `true`
+  (`--app` used to open `/apps/true`, `--max-runners` became 1), `--name=value` is accepted, and the
+  new `value()` helper exits 1 naming the flag when the value is missing. Every value-taking option
+  uses it; boolean flags are unchanged. CLI regression tests cover all three behaviours. `npm test`
+  160/160.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
