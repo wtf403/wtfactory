@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultBranch, have, gh, ghJson, ghAuthOk, ghToken, ghAwExtOk, repoExists } from '../lib/gh.js';
+import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, delimiter } from 'node:path';
+import { defaultBranch, have, gh, ghJson, ghAuthOk, ghToken, ghAwExtOk, repoExists, timedOut } from '../lib/gh.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
 test('have() finds real executables and rejects missing ones (regression: I-1)', () => {
@@ -100,4 +103,38 @@ test('defaultBranch reads the branch through the real gh JSON call', (t) => {
 
   assert.equal(defaultBranch('o/r'), 'trunk');
   assert.deepEqual(fake.calls()[0], ['repo', 'view', 'o/r', '--json', 'defaultBranchRef']);
+});
+
+// A hung gh (unresponsive GitHub, credential prompt on a non-TTY) must be
+// killed at the deadline and surface a readable error, not block forever.
+function withFakeGhScript(script, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-gh-'));
+  const oldPath = process.env.PATH;
+  try {
+    writeFileSync(join(dir, 'gh'), script);
+    chmodSync(join(dir, 'gh'), 0o755);
+    process.env.PATH = `${dir}${delimiter}${oldPath}`;
+    return fn();
+  } finally {
+    process.env.PATH = oldPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('gh() kills a hung process and reports a clear timeout (T-019)', () => {
+  withFakeGhScript('#!/bin/sh\nsleep 5\n', () => {
+    const started = Date.now();
+    const r = gh(['api', 'user'], { timeout: 300 });
+    assert.ok(Date.now() - started < 3000, 'returns at the deadline, not when gh finishes');
+    assert.equal(timedOut(r), true);
+    assert.match(r.stderr, /gh api user timed out after 300 ms/);
+  });
+});
+
+test('gh() disables interactive prompts and update checks (T-019)', () => {
+  withFakeGhScript('#!/bin/sh\nprintf "%s %s" "$GH_PROMPT_DISABLED" "$GH_NO_UPDATE_NOTIFIER"\n', () => {
+    const r = gh(['version']);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '1 1');
+  });
 });
