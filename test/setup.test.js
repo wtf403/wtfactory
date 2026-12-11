@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prUrlFrom, openSetupPr, gatewayPolicy, gatewayHost, FACTORY_INSTALL_FILES, factoryFileContents } from '../lib/setup.js';
+import {
+  prUrlFrom,
+  openSetupPr,
+  gatewayPolicy,
+  gatewayHost,
+  preflight,
+  renderFactory,
+  stepBoard,
+  FACTORY_INSTALL_FILES,
+  factoryFileContents,
+} from '../lib/setup.js';
+import { installFakeGh } from './helpers/fake-gh.js';
 
 test('the session controller is installed into target repos (regression: P0.1)', () => {
   const dest = FACTORY_INSTALL_FILES.map((f) => f.to);
@@ -63,6 +74,12 @@ test('gatewayPolicy rejects non-http schemes and junk', () => {
   assert.equal(gatewayHost('https://gw.example.com:8443/v1'), 'gw.example.com');
 });
 
+test('gatewayHost reduces a gateway URL to the bare host allowed by network.allowed', () => {
+  assert.equal(gatewayHost('https://gw.example.com/v1'), 'gw.example.com');
+  assert.equal(gatewayHost('http://127.0.0.1:8080/v1'), '127.0.0.1');
+  assert.equal(gatewayHost('gw.example.com:9000/v1'), 'gw.example.com');
+});
+
 const PR_URL = 'https://github.com/o/r/pull/42';
 
 test('prUrlFrom reads the plain-text URL gh pr create prints', () => {
@@ -71,6 +88,10 @@ test('prUrlFrom reads the plain-text URL gh pr create prints', () => {
 
 test('prUrlFrom tolerates progress lines before the URL', () => {
   assert.equal(prUrlFrom(`Warning: 3 uncommitted changes\n${PR_URL}\n`), PR_URL);
+});
+
+test('prUrlFrom keeps the last URL and accepts a trailing slash', () => {
+  assert.equal(prUrlFrom(`https://github.com/o/r/pull/1\n${PR_URL}/\n`), `${PR_URL}/`);
 });
 
 test('prUrlFrom rejects output with no PR URL', () => {
@@ -97,4 +118,48 @@ test('openSetupPr surfaces a gh failure with stderr', () => {
     () => openSetupPr({ repo: 'o/r', branch: 'b', base: 'main', boardUrl: 'https://b', run }),
     /already exists/,
   );
+});
+
+test('openSetupPr runs the real gh and returns its PR URL', (t) => {
+  const fake = installFakeGh({ prUrl: 'https://github.com/o/r/pull/9' });
+  t.after(() => fake.restore());
+
+  const url = openSetupPr({ repo: 'o/r', branch: 'factory/setup', base: 'trunk', boardUrl: 'https://board' });
+  assert.equal(url, 'https://github.com/o/r/pull/9');
+
+  const call = fake.calls()[0];
+  assert.deepEqual(call.slice(0, 3), ['pr', 'create', '--repo']);
+  assert.equal(call[call.indexOf('--head') + 1], 'factory/setup');
+  assert.equal(call[call.indexOf('--base') + 1], 'trunk');
+  assert.match(call[call.indexOf('--body') + 1], /Board: https:\/\/board/);
+});
+
+test('preflight lists every missing tool, and nothing when the toolchain is ready', (t) => {
+  const fake = installFakeGh({ authStatus: 0, awStatus: 0 });
+  t.after(() => fake.restore());
+
+  assert.deepEqual(preflight(), []);
+
+  fake.setConfig({ authStatus: 1, awStatus: 1 });
+  const missing = preflight();
+  assert.ok(missing.includes('gh auth login'));
+  assert.ok(missing.includes('gh extension install github/gh-aw'));
+});
+
+test('renderFactory fills every template token', () => {
+  const out = renderFactory({
+    projectUrl: 'https://github.com/orgs/acme/projects/3',
+    runnerLabel: 'acme-runner',
+    piModel: 'acme-model',
+    gatewayHost: 'gw.example.com',
+  });
+  assert.doesNotMatch(out, /__[A-Z_]+__/);
+  assert.match(out, /https:\/\/github\.com\/orgs\/acme\/projects\/3/);
+  assert.match(out, /^runs-on: acme-runner$/m);
+  assert.match(out, /gw\.example\.com/);
+  assert.match(out, /acme-model/);
+});
+
+test('stepBoard dry-run returns a placeholder instead of touching GitHub', async () => {
+  assert.deepEqual(await stepBoard({ owner: 'acme', title: 'Board', dry: true }), { url: '<board-url>' });
 });

@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBoard, STATUSES } from '../lib/board.js';
+import { installFakeGh } from './helpers/fake-gh.js';
+
+const FIELD_NAMES = ['Attempt', 'Blocker Reason', 'CI Status', 'Cost', 'Head SHA', 'PR', 'Priority', 'Status', 'Team'];
+
+test('createBoard resolves a user owner, creates the project and every field', async (t) => {
+  const fake = installFakeGh({ userId: 'U1' });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme', title: 'My Board' });
+  assert.deepEqual(proj, { id: 'P1', number: 3, url: 'https://github.com/orgs/acme/projects/3' });
+
+  const calls = fake.calls();
+  // Owner lookup goes through the user query first, carrying the login.
+  assert.deepEqual(calls[0], ['api', 'graphql', '-f', 'query=query($l:String!){user(login:$l){id}}', '-f', 'l=acme']);
+
+  const create = calls.find((c) => c.join(' ').includes('createProjectV2('));
+  assert.ok(create.includes('ownerId=U1'));
+  assert.ok(create.includes('title=My Board'));
+
+  const created = calls
+    .filter((c) => c.join(' ').includes('createProjectV2Field'))
+    .map((c) => c.find((a) => a.startsWith('name=')).slice('name='.length));
+  assert.deepEqual(created.sort(), [...FIELD_NAMES].sort());
+});
+
+test('createBoard seeds single-select options from the exported STATUSES list', async (t) => {
+  const fake = installFakeGh();
+  t.after(() => fake.restore());
+
+  await createBoard({ owner: 'acme' });
+
+  const calls = fake.calls();
+  const optsFor = (field) => {
+    const call = calls.find((c) => c.includes('--raw-field') && c.join(' ').includes(`fid=F-${field}`));
+    assert.ok(call, `no options update for ${field}`);
+    return JSON.parse(call[call.indexOf('--raw-field') + 1].slice('opts='.length)).map((o) => o.name);
+  };
+  assert.deepEqual(optsFor('Status'), STATUSES);
+  assert.deepEqual(optsFor('Priority'), ['Low', 'Medium', 'High']);
+  assert.deepEqual(optsFor('Team'), ['Platform', 'Docs', 'Product']);
+  assert.deepEqual(optsFor('CI Status'), ['pending', 'passed', 'failed', 'timed_out']);
+});
+
+test('createBoard falls back to an organization owner when the user lookup fails', async (t) => {
+  const fake = installFakeGh({ userFail: true, orgId: 'O9' });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme' });
+  assert.equal(proj.id, 'P1');
+
+  const calls = fake.calls();
+  assert.match(calls[1].join(' '), /organization\(login:\$l\)/);
+  assert.ok(calls.find((c) => c.join(' ').includes('createProjectV2(')).includes('ownerId=O9'));
+});
+
+test('createBoard reports an unknown owner instead of a raw GraphQL error', async (t) => {
+  const fake = installFakeGh({ userFail: true, orgFail: true });
+  t.after(() => fake.restore());
+
+  await assert.rejects(createBoard({ owner: 'nobody' }), /owner not found: nobody/);
+});
+
+test('createBoard surfaces a missing project scope instead of "owner not found"', async (t) => {
+  // gh exits non-zero with an INSUFFICIENT_SCOPES message; the owner lookup
+  // used to swallow it and report the owner as missing.
+  const fake = installFakeGh({ graphqlScopesError: true });
+  t.after(() => fake.restore());
+
+  await assert.rejects(createBoard({ owner: 'acme' }), (e) => {
+    assert.equal(e.message, 'NEED_PROJECT_SCOPE');
+    assert.match(e.detail, /scopes/);
+    return true;
+  });
+});
+
+test('createBoard propagates a failure while creating the project', async (t) => {
+  const fake = installFakeGh({ createProjectFail: true });
+  t.after(() => fake.restore());
+
+  await assert.rejects(createBoard({ owner: 'acme' }), /create failed/);
+});

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultBranch, have } from '../lib/gh.js';
+import { defaultBranch, have, gh, ghJson, ghAuthOk, ghToken, ghAwExtOk, repoExists } from '../lib/gh.js';
+import { installFakeGh } from './helpers/fake-gh.js';
 
 test('have() finds real executables and rejects missing ones (regression: I-1)', () => {
   // PATH-based lookup, no shell builtin: works on Linux and macOS.
@@ -36,4 +37,67 @@ test('defaultBranch falls back to main when gh fails', () => {
 test('defaultBranch falls back to main when the ref is missing', () => {
   assert.equal(defaultBranch('o/r', () => ({ defaultBranchRef: null })), 'main');
   assert.equal(defaultBranch('o/r', () => null), 'main');
+});
+
+test('gh() forwards env and stdin to the real gh process', (t) => {
+  const fake = installFakeGh();
+  t.after(() => fake.restore());
+
+  const env = gh(['echoenv', 'WT_FAKE_VAR'], { env: { WT_FAKE_VAR: 'hello' } });
+  assert.equal(env.status, 0);
+  assert.equal(env.stdout.trim(), 'hello');
+
+  const piped = gh(['stdin'], { input: 'piped-input' });
+  assert.equal(piped.status, 0);
+  assert.equal(piped.stdout, 'piped-input');
+
+  assert.deepEqual(fake.calls(), [['echoenv', 'WT_FAKE_VAR'], ['stdin']]);
+});
+
+test('ghJson parses stdout and throws the stderr text on failure', (t) => {
+  const fake = installFakeGh({ graphqlJson: { data: { ok: true } } });
+  t.after(() => fake.restore());
+
+  assert.deepEqual(ghJson(['api', 'graphql']), { data: { ok: true } });
+
+  fake.setConfig({ graphqlFail: true, graphqlError: 'boom from gh' });
+  assert.throws(() => ghJson(['api', 'graphql']), /boom from gh/);
+});
+
+test('ghJson parses empty stdout as null, matching JSON.parse("null")', (t) => {
+  const fake = installFakeGh();
+  t.after(() => fake.restore());
+  assert.equal(ghJson(['empty']), null);
+});
+
+test('ghAuthOk, ghAwExtOk and repoExists follow the gh exit status', (t) => {
+  const fake = installFakeGh({ authStatus: 0, awStatus: 0 });
+  t.after(() => fake.restore());
+
+  assert.equal(ghAuthOk(), true);
+  assert.equal(ghAwExtOk(), true);
+  assert.equal(repoExists('o/r'), true);
+
+  fake.setConfig({ authStatus: 1, awStatus: 1, repoViewFail: true });
+  assert.equal(ghAuthOk(), false);
+  assert.equal(ghAwExtOk(), false);
+  assert.equal(repoExists('o/r'), false);
+});
+
+test('ghToken trims the token and returns "" when gh fails', (t) => {
+  const fake = installFakeGh({ token: '  tok-abc  ' });
+  t.after(() => fake.restore());
+
+  assert.equal(ghToken(), 'tok-abc');
+
+  fake.setConfig({ tokenFail: true });
+  assert.equal(ghToken(), '');
+});
+
+test('defaultBranch reads the branch through the real gh JSON call', (t) => {
+  const fake = installFakeGh({ defaultBranch: 'trunk' });
+  t.after(() => fake.restore());
+
+  assert.equal(defaultBranch('o/r'), 'trunk');
+  assert.deepEqual(fake.calls()[0], ['repo', 'view', 'o/r', '--json', 'defaultBranchRef']);
 });
