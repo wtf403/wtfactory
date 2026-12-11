@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   prUrlFrom,
   openSetupPr,
@@ -211,4 +215,82 @@ test('renderFactory rejects values that are not the expected shape', () => {
   for (const [field, value] of Object.entries(bad)) {
     assert.throws(() => renderFactory({ ...VALID_TEMPLATE_VALUES, [field]: value }), undefined, field);
   }
+});
+
+// --- ARC/DinD CLI proxy mount fix -------------------------------------------
+// Under DinD the daemon sees runner path X at /tmp/gh-aw/X (gh-aw's
+// --docker-host-path-prefix), so start_cli_proxy.sh's `-v "$TLS_DIR:$TLS_DIR"`
+// resolves to the runner root and the non-root proxy cannot write ca.crt.
+// The pre-agent step rewrites those bind sources to the daemon-visible path.
+
+const PROXY_SCRIPT = [
+  'TLS_DIR=/tmp/gh-aw/difc-proxy-tls',
+  'MCP_LOG_DIR=/tmp/gh-aw/mcp-logs',
+  'docker run -d --name awmg-cli-proxy \\',
+  '  --user "$(id -u):$(id -g)" \\',
+  '  -v "$TLS_DIR:$TLS_DIR" \\',
+  '  -v "$MCP_LOG_DIR:$MCP_LOG_DIR" \\',
+  '  "$CONTAINER_IMAGE" proxy',
+  '',
+].join('\n');
+
+// Pull the `run: |` block out of the pre-agent step. The template is the
+// source of truth (the step is inlined in the installed workflow), so the test
+// executes exactly what ships instead of a copy.
+function preAgentRunBlock(md) {
+  const lines = md.split('\n');
+  const start = lines.findIndex((l) => l === 'pre-agent-steps:');
+  assert.notEqual(start, -1, 'template has a pre-agent-steps hook');
+  const runIdx = lines.findIndex((l, i) => i > start && l.trim() === 'run: |');
+  assert.notEqual(runIdx, -1, 'pre-agent step has an inline run block');
+  const indent = lines[runIdx].search(/\S/);
+  const block = [];
+  for (let i = runIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() && line.search(/\S/) <= indent) break;
+    block.push(line.slice(Math.min(line.length, indent + 2)));
+  }
+  return block.join('\n');
+}
+
+function runPreAgentStep({ dockerHost, script = PROXY_SCRIPT }) {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-dind-'));
+  try {
+    mkdirSync(join(dir, 'gh-aw', 'actions'), { recursive: true });
+    const path = join(dir, 'gh-aw', 'actions', 'start_cli_proxy.sh');
+    writeFileSync(path, script);
+    const env = { ...process.env, RUNNER_TEMP: dir };
+    if (dockerHost === undefined) delete env.DOCKER_HOST;
+    else env.DOCKER_HOST = dockerHost;
+    const r = spawnSync('bash', ['-c', preAgentRunBlock(renderFactory(VALID_TEMPLATE_VALUES))], { env, encoding: 'utf8' });
+    return { status: r.status, body: readFileSync(path, 'utf8'), stderr: r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('ARC/DinD pre-step mounts the CLI proxy TLS dir from the daemon-visible path', () => {
+  const out = runPreAgentStep({ dockerHost: 'tcp://localhost:2375' });
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.body, /-v "\/tmp\/gh-aw\$TLS_DIR:\$TLS_DIR"/);
+  assert.match(out.body, /-v "\/tmp\/gh-aw\$MCP_LOG_DIR:\$MCP_LOG_DIR"/);
+  assert.doesNotMatch(out.body, /-v "\$TLS_DIR:\$TLS_DIR"/);
+  assert.doesNotMatch(out.body, /-v "\$MCP_LOG_DIR:\$MCP_LOG_DIR"/);
+});
+
+test('ARC/DinD pre-step is a no-op off DinD and idempotent on DinD', () => {
+  const plain = runPreAgentStep({ dockerHost: 'unix:///var/run/docker.sock' });
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.equal(plain.body, PROXY_SCRIPT);
+
+  const first = runPreAgentStep({ dockerHost: 'tcp://127.0.0.1:2375' });
+  assert.equal(first.status, 0, first.stderr);
+  const second = runPreAgentStep({ dockerHost: 'tcp://127.0.0.1:2375', script: first.body });
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(second.body.match(/\/tmp\/gh-aw\$TLS_DIR/g).length, 1, 'prefix applied once');
+});
+
+test('ARC/DinD pre-step fails closed when start_cli_proxy.sh changes shape', () => {
+  const out = runPreAgentStep({ dockerHost: 'tcp://localhost:2375', script: 'TLS_DIR=/tmp/gh-aw/difc-proxy-tls\n' });
+  assert.notEqual(out.status, 0, 'a missing bind mount must not pass silently');
 });
