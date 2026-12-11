@@ -1939,3 +1939,26 @@ and untouched until that decision.
 Files: STATUS.md, .factory/state.json (the rebase itself is on branch `factory/pr13-rebase` → PR #123)
 
 
+
+### [T-084] Board creation sends valid GraphQL field/option variables
+Status: DONE
+Source: self-directed audit of lib/board.js (no ready backlog task; board-layer P2 hardening)
+Evidence:
+  $ npm test
+  ℹ tests 199 · pass 199 · fail 0   (exit 0)
+  $ node --test test/board.test.js
+  ℹ tests 13 · pass 13 · fail 0   (exit 0)
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+Fix: `createProjectV2Field` declared `$type:ProjectV2FieldType!` although the input takes
+`dataType:ProjectV2CustomFieldType!` (every custom field creation would be rejected), and a
+SINGLE_SELECT field was created with no options (GitHub requires at least one). `setopts` sent the
+option list with `--raw-field`, so gh serialized it as a JSON *string* for a
+`[ProjectV2SingleSelectFieldOptionInput!]!` variable, and each option carried only `name` while the
+input requires `color` and `description`. Options are now sent as real typed variables
+(`-F 'opts[][name]=...'` etc.), single-select fields are created with their full option set, and a
+merge preserves an existing option's colour/description. The owner lookup also no longer reports a
+401/network error as "owner not found".
+Acceptance: every GraphQL mutation createBoard sends is schema-valid (enum type names, variable
+types, required option fields), covered by behavioural tests against the fake gh.
+Files: lib/board.js, test/board.test.js, STATUS.md, .factory/state.json

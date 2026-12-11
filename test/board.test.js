@@ -5,6 +5,20 @@ import { installFakeGh } from './helpers/fake-gh.js';
 
 const FIELD_NAMES = ['Attempt', 'Blocker Reason', 'CI Status', 'Cost', 'Head SHA', 'Merge Risk', 'PR', 'Priority', 'Status', 'Team'];
 
+// Rebuild the option array gh's -F parser would produce from `opts[][name]=...`
+// style arguments (a `name` entry starts a new option).
+const optsOf = (call) => {
+  const opts = [];
+  for (let i = 0; i < call.length - 1; i++) {
+    if (call[i] !== '-F') continue;
+    const m = call[i + 1].match(/^opts\[\]\[(name|color|description)\]=(.*)$/);
+    if (!m) continue;
+    if (m[1] === 'name') opts.push({ name: m[2] });
+    else opts[opts.length - 1][m[1]] = m[2];
+  }
+  return opts;
+};
+
 test('createBoard resolves a user owner, creates the project and every field', async (t) => {
   const fake = installFakeGh({ userId: 'U1' });
   t.after(() => fake.restore());
@@ -34,15 +48,58 @@ test('createBoard seeds single-select options from the exported STATUSES list', 
 
   const calls = fake.calls();
   const optsFor = (field) => {
-    const call = calls.find((c) => c.includes('--raw-field') && c.join(' ').includes(`fid=F-${field}`));
+    const call = calls.find((c) => c.join(' ').includes(`fid=F-${field}`));
     assert.ok(call, `no options update for ${field}`);
-    return JSON.parse(call[call.indexOf('--raw-field') + 1].slice('opts='.length)).map((o) => o.name);
+    return optsOf(call).map((o) => o.name);
   };
   assert.deepEqual(optsFor('Status'), STATUSES);
   assert.deepEqual(optsFor('Priority'), ['Low', 'Medium', 'High']);
   assert.deepEqual(optsFor('Team'), ['Platform', 'Docs', 'Product']);
   assert.deepEqual(optsFor('CI Status'), CI_STATUSES);
   assert.deepEqual(optsFor('Merge Risk'), MERGE_RISKS);
+});
+
+test('createBoard sends GraphQL options as a real typed array with colour and description', async (t) => {
+  // Regression: the update used --raw-field with a JSON string, so the API got
+  // the string "[{\"name\":\"TODO\"}]" for a [ProjectV2SingleSelectFieldOptionInput!]!
+  // variable, and each option lacked the required colour/description.
+  const fake = installFakeGh();
+  t.after(() => fake.restore());
+
+  await createBoard({ owner: 'acme' });
+
+  const call = fake.calls().find((c) => c.join(' ').includes('fid=F-Status'));
+  assert.ok(call, 'no Status options update');
+  assert.ok(!call.includes('--raw-field'), 'options must not be sent as a raw JSON string');
+  const opts = optsOf(call);
+  assert.deepEqual(opts.map((o) => o.name), STATUSES);
+  for (const o of opts) {
+    assert.ok(o.color, `option ${o.name} has no colour`);
+    assert.equal(o.description, '');
+  }
+});
+
+test('createBoard creates fields with the ProjectV2CustomFieldType enum and seeds options at creation', async (t) => {
+  // Regression: the mutation declared $type:ProjectV2FieldType!, but
+  // createProjectV2Field takes dataType:ProjectV2CustomFieldType!, and a
+  // SINGLE_SELECT field cannot be created without singleSelectOptions.
+  const fake = installFakeGh({ userId: 'U1' });
+  t.after(() => fake.restore());
+
+  await createBoard({ owner: 'acme' });
+
+  const creates = fake.calls().filter((c) => c.join(' ').includes('createProjectV2Field'));
+  assert.ok(creates.length > 0);
+  for (const c of creates) {
+    const query = c.find((a) => a.startsWith('query='));
+    assert.match(query, /\$type:ProjectV2CustomFieldType!/);
+    assert.doesNotMatch(query, /ProjectV2FieldType/);
+  }
+  const status = creates.find((c) => c.join(' ').includes('name=Status'));
+  assert.match(status.find((a) => a.startsWith('query=')), /singleSelectOptions:\$opts/);
+  assert.deepEqual(optsOf(status).map((o) => o.name), STATUSES);
+  const attempt = creates.find((c) => c.join(' ').includes('name=Attempt'));
+  assert.doesNotMatch(attempt.find((a) => a.startsWith('query=')), /singleSelectOptions/);
 });
 
 test('createBoard falls back to an organization owner when the user lookup fails', async (t) => {
@@ -62,6 +119,13 @@ test('createBoard reports an unknown owner instead of a raw GraphQL error', asyn
   t.after(() => fake.restore());
 
   await assert.rejects(createBoard({ owner: 'nobody' }), /owner not found: nobody/);
+});
+
+test('createBoard surfaces an auth failure during the owner lookup instead of "owner not found"', async (t) => {
+  const fake = installFakeGh({ graphqlFail: true, graphqlError: 'HTTP 401: Bad credentials' });
+  t.after(() => fake.restore());
+
+  await assert.rejects(createBoard({ owner: 'acme' }), /Bad credentials/);
 });
 
 test('createBoard surfaces a missing project scope instead of "owner not found"', async (t) => {
@@ -129,7 +193,7 @@ test('createBoard resumes a half-created board: missing fields only, existing op
     userId: 'U1',
     projectsJson: { data: { user: { projectsV2: { nodes: [{ id: 'P7', number: 7, url: 'u', title: 'Agent Factory' }] } } } },
     projectFieldsJson: { data: { node: { fields: { nodes: [
-      { id: 'F-Status', name: 'Status', options: [{ name: 'TODO' }, { name: 'Done' }] },
+      { id: 'F-Status', name: 'Status', options: [{ name: 'TODO', color: 'RED', description: '' }, { name: 'Done', color: 'GREEN', description: '' }] },
       { id: 'F-Priority', name: 'Priority' },
     ] } } } },
   });
@@ -146,8 +210,9 @@ test('createBoard resumes a half-created board: missing fields only, existing op
   assert.ok(!created.includes('Priority'), 'existing Priority field is not duplicated');
   assert.ok(created.includes('Team'), 'missing fields are still created');
 
-  const statusOpts = calls.find((c) => c.includes('--raw-field') && c.join(' ').includes('fid=F-Status'));
-  const names = JSON.parse(statusOpts[statusOpts.indexOf('--raw-field') + 1].slice('opts='.length)).map((o) => o.name);
-  for (const s of STATUSES) assert.ok(names.includes(s), `missing Status option ${s}`);
-  assert.ok(names.includes('Done'), 'existing options with item values are kept');
+  const statusOpts = calls.find((c) => c.join(' ').includes('fid=F-Status'));
+  const opts = optsOf(statusOpts);
+  for (const s of STATUSES) assert.ok(opts.some((o) => o.name === s), `missing Status option ${s}`);
+  assert.ok(opts.some((o) => o.name === 'Done'), 'existing options with item values are kept');
+  assert.equal(opts.find((o) => o.name === 'TODO').color, 'RED', 'an existing option keeps its colour');
 });
