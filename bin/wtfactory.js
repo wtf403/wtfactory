@@ -187,7 +187,7 @@ async function cmdInit() {
   try {
     wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry, scaleSet: { owner, namespace, runnerGroup, minRunners, maxRunners, containerMode } });
     await stepAdmissionLabel({ repo, dry });
-    secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes, appKey: app.appKey, appId: app.appId });
+    secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes, appKey: app.appKey, appId: app.appId, result: secrets });
     label = await stepRunner({
       org: owner,
       repo,
@@ -203,10 +203,10 @@ async function cmdInit() {
     });
   } catch (e) {
     // A partial install must still say what succeeded before it failed.
-    s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Partial install');
+    s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, installed: wf?.installed, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Partial install');
     throw e;
   }
-  s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Summary');
+  s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, installed: wf?.installed, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Summary');
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done.');
 }
 

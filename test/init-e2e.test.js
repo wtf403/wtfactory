@@ -94,6 +94,46 @@ test('init runs end to end against a fake gh and ships the setup PR', { timeout:
   assert.deepEqual(readdirSync(cwd), []);
 });
 
+test('a re-run after the setup PR was merged is a no-op, not a git error (T-088)', { timeout: 120000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-merged-'));
+  const remote = makeRemote(dir);
+  const binDir = join(dir, 'bin');
+  mkdirSync(binDir);
+  installFakeGh(binDir);
+  const log = join(dir, 'gh.log');
+  const cwd = join(dir, 'cwd');
+  mkdirSync(cwd);
+  const env = {
+    ...process.env,
+    PATH: `${binDir}${delimiter}${process.env.PATH}`,
+    FAKE_GH_LOG: log,
+    FAKE_REMOTE: remote,
+    PI_API_KEY: '«redacted:sk-…»',
+    HOME: dir,
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const run = () => spawnSync(process.execPath, [CLI, 'init', 'acme/demo', '--yes', '--no-app',
+    '--board-url', BOARD, '--pi-base', GW], { cwd, encoding: 'utf8', timeout: 110000, env });
+
+  const first = run();
+  assert.equal(first.status, 0, `first init failed:\n${first.stdout}\n${first.stderr}`);
+
+  // Merge the setup PR into main, as a maintainer would.
+  const work = join(dir, 'work');
+  execFileSync('git', ['clone', remote, work], { stdio: 'ignore' });
+  git(['merge', '--no-edit', 'origin/factory/setup'], work);
+  git(['push', 'origin', 'main'], work);
+
+  const second = run();
+  assert.equal(second.status, 0, `re-run after the merge must succeed:\n${second.stdout}\n${second.stderr}`);
+  assert.match(second.stdout, /Already installed: acme\/demo has the factory files/);
+  assert.doesNotMatch(second.stderr + second.stdout, /nothing to commit/);
+  assert.match(second.stdout, /Setup:\s+already installed \(no PR needed\)/);
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(calls.filter((c) => c[0] === 'pr' && c[1] === 'create').length, 1, 'the merged PR is not re-created');
+  assert.deepEqual(readdirSync(cwd), []);
+});
+
 test('a second init updates the setup PR instead of failing or duplicating it (regression: I-6)', { timeout: 120000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'wtfactory-rerun-'));
   const remote = makeRemote(dir);
