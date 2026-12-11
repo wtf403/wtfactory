@@ -156,6 +156,27 @@ test('preflight lists every missing tool, and nothing when the toolchain is read
   assert.ok(!preflight({ aw: false }).includes('gh extension install github/gh-aw'));
 });
 
+test('preflight checks the gh token scopes a real install needs (T-041)', (t) => {
+  const fake = installFakeGh({ authStatus: 0, awStatus: 0, oauthScopes: 'repo, workflow' });
+  t.after(() => fake.restore());
+
+  const missing = preflight({ scopes: ['repo', 'workflow', 'project'] });
+  assert.equal(missing.length, 1);
+  assert.match(missing[0], /gh token scope: project/);
+  assert.match(missing[0], /gh auth refresh -s project/);
+
+  fake.setConfig({ authStatus: 0, awStatus: 0, oauthScopes: 'repo, workflow, project' });
+  assert.deepEqual(preflight({ scopes: ['repo', 'workflow', 'project'] }), []);
+
+  // An App token / fine-grained PAT has no X-OAuth-Scopes header: do not block.
+  fake.setConfig({ authStatus: 0, awStatus: 0, oauthScopes: null });
+  assert.deepEqual(preflight({ scopes: ['project'] }), []);
+
+  // No requested scopes: no extra gh call and no behaviour change.
+  fake.setConfig({ authStatus: 0, awStatus: 0, oauthScopes: 'repo' });
+  assert.deepEqual(preflight(), []);
+});
+
 test('renderFactory fills every template token', () => {
   const out = renderFactory({
     projectUrl: 'https://github.com/orgs/acme/projects/3',

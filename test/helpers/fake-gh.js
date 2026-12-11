@@ -27,6 +27,15 @@ if (args[0] === 'repo' && args[1] === 'view') {
   else out('r\\n');
   process.exit(0);
 }
+if (args[0] === 'api' && args[1] === '-i' && args[2] === 'user') {
+  if (cfg.apiHeadersFail) fail('HTTP 401: Bad credentials');
+  console.log('HTTP/2.0 200 OK');
+  // null models a GitHub App token / fine-grained PAT: no X-OAuth-Scopes header.
+  if (cfg.oauthScopes !== null) console.log('X-OAuth-Scopes: ' + (cfg.oauthScopes ?? 'repo, workflow'));
+  console.log('Content-Type: application/json');
+  console.log();
+  process.exit(0);
+}
 if (args[0] === 'api' && args[1] === 'graphql') {
   if (cfg.graphqlScopesError) fail('error: your token requires one of the following scopes: read:project');
   if (cfg.graphqlFail) fail(cfg.graphqlError || 'graphql boom');

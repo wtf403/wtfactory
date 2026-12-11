@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
-import { defaultBranch, have, gh, ghJson, ghAuthOk, ghToken, ghAwExtOk, repoExists, timedOut } from '../lib/gh.js';
+import { defaultBranch, have, gh, ghJson, ghAuthOk, ghToken, ghAwExtOk, repoExists, timedOut, authScopes, missingScopes } from '../lib/gh.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
 test('have() finds real executables and rejects missing ones (regression: I-1)', () => {
@@ -103,6 +103,25 @@ test('defaultBranch reads the branch through the real gh JSON call', (t) => {
 
   assert.equal(defaultBranch('o/r'), 'trunk');
   assert.deepEqual(fake.calls()[0], ['repo', 'view', 'o/r', '--json', 'defaultBranchRef']);
+});
+
+test('authScopes reads X-OAuth-Scopes and a missing header is unknown, not empty (T-041)', (t) => {
+  const fake = installFakeGh({ oauthScopes: 'repo, workflow, project' });
+  t.after(() => fake.restore());
+
+  assert.deepEqual(authScopes(), ['repo', 'workflow', 'project']);
+  assert.deepEqual(fake.calls()[0], ['api', '-i', 'user']);
+  assert.deepEqual(missingScopes(['repo', 'project'], authScopes()), []);
+  assert.deepEqual(missingScopes(['repo', 'gist'], authScopes()), ['gist']);
+
+  // App token / fine-grained PAT: no header means "cannot tell", never "none".
+  fake.setConfig({ oauthScopes: null });
+  assert.equal(authScopes(), null);
+  assert.deepEqual(missingScopes(['project'], authScopes()), []);
+
+  // A failed call is also unknown, not an empty scope list.
+  fake.setConfig({ apiHeadersFail: true });
+  assert.equal(authScopes(), null);
 });
 
 // A hung gh (unresponsive GitHub, credential prompt on a non-TTY) must be

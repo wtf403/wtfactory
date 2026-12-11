@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 27,
-  "last_cycle_at": "2026-12-11T19:30:00.000Z",
-  "last_task": "T-040",
+  "cycle": 28,
+  "last_cycle_at": "2026-12-11T15:10:00.000Z",
+  "last_task": "T-041",
   "backlog": [
     {
       "id": "T-001",
@@ -625,6 +625,22 @@
       ],
       "notes": "boardStatusQuery reads project id, field ids, item ids and TEXT/NUMBER values; boardState() parses it. On dispatch the controller writes Attempt (prev+1), PR, Head SHA and Blocker Reason (set on failure, cleared on success) with updateProjectV2ItemFieldValue; missing fields are skipped and telemetry errors never break a dispatch. CI Status stays with the checks workflow; Cost documented as free-form TEXT. npm test 103/103, node --check ok, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T19:30:00.000Z"
+    },
+    {
+      "id": "T-041",
+      "title": "Preflight the gh token scopes a real install needs",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P1-7)",
+      "status": "done",
+      "why": "preflight() only checked that gh, git and gh-aw exist; a token without the `project` scope was discovered only when board creation failed, after the user had already been sent through the App install (and a token without `workflow` fails even later at the setup PR push).",
+      "acceptance": "A missing scope is reported before the App install with the exact `gh auth refresh -s ...` command, and a token whose scopes cannot be read (App token, fine-grained PAT) is not blocked.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "authScopes(run = gh) reads X-OAuth-Scopes from `gh api -i user` (null when absent or on failure); missingScopes never blocks on an unknown token; preflight({ aw, scopes }) appends the refresh hint. init asks for repo/workflow/project (unless --board-url) on a real run, board asks for project unless --dry-run; doctor and dry runs unchanged. npm test 105/105, init dry run exit 0.",
+      "updated_at": "2026-12-11T15:10:00.000Z"
     }
   ],
   "last_checks": {
