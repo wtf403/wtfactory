@@ -31,6 +31,15 @@ and model provider fail in different places.
 
 Without the model credential the workflow stops at the activation check with "secret is not set" and the agent job never starts.
 
+3. Board credential (controller / board sync -> Projects V2). `GITHUB_TOKEN`
+   cannot read a Projects V2 board. The board sync accepts either the factory App
+   (`APP_ID` + `APP_PRIVATE_KEY`, which already carry projects write) or a PAT:
+
+       gh secret set GH_AW_GITHUB_TOKEN --repo OWNER/REPO   # PAT with project scope
+
+   The session controller still needs the PAT: it dispatches workflow runs
+   (`actions: write`), which the App does not have.
+
 ## Board
 
 `PROJECT_URL` points at the Projects V2 board. Its `Status` field is the state
