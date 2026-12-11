@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 70,
-  "last_cycle_at": "2026-12-12T01:55:00.000Z",
-  "last_task": "T-093",
+  "cycle": 71,
+  "last_cycle_at": "2026-12-12T02:05:00.000Z",
+  "last_task": "T-094",
   "backlog": [
     {
       "id": "T-001",
@@ -1488,6 +1488,23 @@
       ],
       "updated_at": "2026-12-12T01:55:00.000Z",
       "notes": "PR #134: lib/args.js positional() returns the first non-flag token, skipping value-taking flags and their values; cmdInit uses --repo or that positional; help lists --repo. Regression test in test/cli.test.js (hermetic fake gh) proven red against the old args[1] read. npm test 223/223, dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-094",
+      "title": "The policy parser silently ignored a flow-style protected_paths list and a malformed stricter value",
+      "priority": "P2",
+      "phase": 2,
+      "source": "self-directed audit (.github/factory/board-sync.mjs parsePolicy)",
+      "status": "done",
+      "why": "parsePolicy only understood block-style YAML for protected_paths and kept the default for a value it could not read. `protected_paths: [lib/auth/]` (valid YAML, natural for a short list) parsed as an empty list, and `max_changed_lines: 4OO` kept 1500: both silently widened the only human-review gate the factory has.",
+      "acceptance": "A flow-style protected_paths list is read and holds the PR; a recognized setting whose value cannot be read marks the policy unreadable so policyReview holds the PR and names the line; the shipped policy files still parse to the dark-factory defaults.",
+      "verify": [
+        "npm test",
+        "node --test test/board-sync.test.js",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "updated_at": "2026-12-12T02:05:00.000Z",
+      "notes": "PR: parsePolicy reads [a, b] flow sequences (quoted items, commas inside quotes) and fails closed (policy.unreadable) on an unknown grade, a non-integer max_changed_lines, a scalar protected_paths, an auto_approve flow map and a recognized key spelled without its colon. Two new tests proven red against the old parser. npm test 225/225, dry run exit 0, doctor green."
     }
   ],
   "last_checks": {

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 70: T-093 init finds the repository past flags and accepts --repo, PR #134)
+Last updated: 2026-12-12 (cycle 71: T-094 the policy parser no longer ignores a flow-style protected_paths list or a malformed stricter value)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,6 +273,20 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
+Cycle 71 shipped T-094: the repository policy gate no longer widens silently.
+`.github/factory/board-sync.mjs` `parsePolicy()` only understood block-style YAML, so a valid
+flow-style list (`protected_paths: [lib/auth/, database/migrations/]`) parsed as an **empty**
+protected-path list, and a recognized setting whose value it could not read (`max_changed_lines:
+4OO`, `max_merge_risk: extreme`) silently kept the permissive default. Both let a pull request
+outside the repo's boundaries reach `Test` with no human: the only gate the factory has, silently
+off. `flowSequence()` now reads `[a, "b", c]` (quoted items, commas inside quotes, an unbalanced
+quote is unreadable), and a recognized key with an unreadable value (unknown grade, non-integer
+line budget, scalar `protected_paths`, an `auto_approve` flow map, or the key spelled without its
+colon) sets `policy.unreadable`, which `policyReview()` turns into a `Review` hold naming the bad
+line. Unknown keys stay ignored and the shipped `protected_paths: []` still parses to the
+dark-factory defaults. Two new tests in `test/board-sync.test.js` were proven red against the old
+parser (the flow list came back `[]`, no fail-closed flag) and green after the fix; `npm test`
+225/225.
 Cycle 70 shipped T-093 (#134): `init` no longer reads the repository from `args[1]` blindly.
 `lib/args.js` `positional()` returns the first non-flag token, skipping each value-taking flag and its
 value, so `wtfactory init --dry-run OWNER/REPO` (a flag before the repo) reaches the dry-run plan and
@@ -293,13 +307,12 @@ a PR that neuters the verifier. Cycle 62 shipped T-082 (the independent verifier
 now runs against every pull request in a clean worktree, so a PR cannot pass by editing its own tests).
 Cycle 61 shipped T-081 (the packed tarball is tested as an installed product) and cycle 60 shipped
 T-080 (the init re-run path has a real end-to-end regression test).
-`node scripts/factory-manager.mjs` now reports T-093 ready: `init` reads the repository from
-`args[1]` blindly, so `wtfactory init --dry-run OWNER/REPO` (a flag before the repo) exits with a
-usage error, and `--repo` is not accepted at all.
-Remaining locally-verifiable candidates from the research reports are small and mostly product
-choices, so the next cycle should either take T-093, re-audit a report against `main`, or continue
-roadmap Phase 3 with its isolated half (Phase 3.1: the verifier on its own runner job), which needs a
-real separate runner and a live AW run to verify.
+`node scripts/factory-manager.mjs` reports no ready task (0 open; T-094 is done). The research
+reports are exhausted against `main`, so each cycle now starts from a self-directed audit: this one
+found the policy parser's silent widening by reading the gate's inputs, not by trusting the report.
+Next cycle: audit another gate the same way (the verifier's oracle restore, the release pipeline's
+tag/build ordering, or the controller's claim lifecycle were checked recently), or take roadmap
+Phase 3.1, which needs a real separate runner and a live AW run to verify.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -2203,3 +2216,44 @@ in practice.
 Files: .github/factory/chat-session.mjs, .github/factory/board-sync.mjs, lib/setup.js,
 test/chat-session.test.js, test/board-sync.test.js, test/chat-session-main.test.js,
 test/setup.test.js
+
+### [T-094] The policy parser silently ignored a flow-style protected_paths list and a malformed stricter value
+Status: DONE (PR #135)
+Source: self-directed audit (`.github/factory/board-sync.mjs` `parsePolicy`)
+Evidence:
+  $ node --test test/board-sync.test.js      # against the old parser
+  ✖ a well-formed flow-style protected_paths list is honoured, never dropped
+    AssertionError: expected [] to deeply equal [ 'lib/auth/', 'database/migrations/' ]
+  ✖ a policy value the parser cannot read fails closed instead of widening the gate
+    AssertionError: The "string" argument must be of type string. Received type undefined
+  ℹ tests 30 · pass 28 · fail 2
+
+  $ node --test test/board-sync.test.js      # after the fix
+  ℹ tests 30 · pass 30 · fail 0
+
+  $ node --input-type=module -e "parsePolicy(...) demo"
+  flow: {"maxMergeRisk":"Low","maxChangedLines":1500,"protectedPaths":["lib/auth/","db/migrations/"]}
+  review: {"required":true,"reasons":["protected path lib/auth/token.js"]}
+  bad: {"maxMergeRisk":"High","maxChangedLines":1500,"protectedPaths":[],
+        "unreadable":"max_changed_lines \"lots\" is not a non-negative integer"}
+
+  $ npm test
+  ℹ tests 225 · pass 225 · fail 0   (exit 0; was 223)
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                            → All good (exit 0)
+Fix: `parsePolicy` treated any non-empty value for `protected_paths` as a section header it could
+not use, so a valid YAML flow list (`protected_paths: [lib/auth/, database/migrations/]`) parsed as
+`[]`; and a recognized setting it could not parse kept the permissive default, so a typo
+(`max_changed_lines: 4OO`) silently widened the gate. The policy file is the only human-review
+boundary the factory has. `flowSequence()` now parses `[a, "b", c]` (quotes stripped, commas inside
+quotes kept, an unbalanced quote returns null so the policy is unreadable instead of partial), and a
+recognized key with an unreadable value (unknown grade, non-integer line budget, scalar
+`protected_paths`, an `auto_approve` flow map, or a recognized key spelled without its colon) sets
+`out.unreadable`, which `policyReview()` already turns into a Review hold naming it in
+`Blocker Reason` (and the verifier into a hard fail). Unknown keys stay ignored and the shipped
+`protected_paths: []` still parses to the dark-factory defaults.
+Acceptance: a flow-style protected_paths list holds the pull request it protects; a policy value the
+parser cannot read fails closed instead of widening the gate; the shipped policy files still parse to
+the defaults — all asserted by the new tests, proven red against the old parser.
+Files: .github/factory/board-sync.mjs, .github/factory/README.md, test/board-sync.test.js,
+STATUS.md, .factory/state.json
