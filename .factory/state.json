@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 69,
-  "last_cycle_at": "2026-12-11T22:29:58.642Z",
-  "last_task": "T-092",
+  "cycle": 70,
+  "last_cycle_at": "2026-12-12T01:55:00.000Z",
+  "last_task": "T-093",
   "backlog": [
     {
       "id": "T-001",
@@ -1478,7 +1478,7 @@
       "priority": "P2",
       "phase": 2,
       "source": "self-directed audit (bin/wtfactory.js:126 `const repo = args[1]`)",
-      "status": "open",
+      "status": "done",
       "why": "cmdInit takes the repository from args[1] blindly. `wtfactory init --dry-run wtf403/wtfactory` (or `--app X OWNER/REPO`) therefore reads a flag as the repo and exits with a usage error, even though the flag order is a natural invocation. It also cannot take the repo from --repo.",
       "acceptance": "The positional repository is found past any flags (a flag's value is never mistaken for it), --repo OWNER/REPO is accepted too, and a CLI test spawns `init --dry-run OWNER/REPO` and reaches the dry-run plan.",
       "verify": [
@@ -1486,7 +1486,8 @@
         "node --test test/cli.test.js",
         "node bin/wtfactory.js init --dry-run wtf403/wtfactory"
       ],
-      "updated_at": "2026-12-11T22:29:58.642Z"
+      "updated_at": "2026-12-12T01:55:00.000Z",
+      "notes": "PR #134: lib/args.js positional() returns the first non-flag token, skipping value-taking flags and their values; cmdInit uses --repo or that positional; help lists --repo. Regression test in test/cli.test.js (hermetic fake gh) proven red against the old args[1] read. npm test 223/223, dry run exit 0, doctor green."
     }
   ],
   "last_checks": {

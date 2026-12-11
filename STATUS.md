@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 69: T-092 capped reads no longer decide board actions, PR #133)
+Last updated: 2026-12-12 (cycle 70: T-093 init finds the repository past flags and accepts --repo, PR #134)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,6 +273,12 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
+Cycle 70 shipped T-093 (#134): `init` no longer reads the repository from `args[1]` blindly.
+`lib/args.js` `positional()` returns the first non-flag token, skipping each value-taking flag and its
+value, so `wtfactory init --dry-run OWNER/REPO` (a flag before the repo) reaches the dry-run plan and
+a flag's value (a board URL, a model gateway) is never mistaken for the repository; `--repo
+OWNER/REPO` is accepted as an explicit alternative and the help lists it. A hermetic CLI test
+(fake gh) covers all three, proven red against the old code.
 Cycle 69 shipped T-092 (#133): the board queries of both standalone scripts now read each issue's
 labels and the project's fields at GitHub's per-connection maximum (100) instead of 20 and 50, the
 `gh run list`/`gh pr list` calls carry an explicit limit instead of gh's 30-item default, a read that
