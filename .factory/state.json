@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 24,
-  "last_cycle_at": "2026-12-11T18:10:00.000Z",
-  "last_task": "T-037",
+  "cycle": 25,
+  "last_cycle_at": "2026-12-11T18:25:00.000Z",
+  "last_task": "T-038",
   "backlog": [
     {
       "id": "T-001",
@@ -577,6 +577,22 @@
       ],
       "notes": "New lib/statuses.js (STATUSES, PHASES, STATUS_LIST, PHASE_LIST) is imported by lib/board.js and by renderFactory (templates/factory.md now uses __STATUS_LIST__ / __PHASE_LIST__). chat-session.mjs stays standalone (it ships alone to target repos), guarded by drift tests that compare its constants and both workflow docs against the canonical lists. npm test 98/98, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T18:10:00.000Z"
+    },
+    {
+      "id": "T-038",
+      "title": "Serialize scheduled scans in one concurrency group",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F9)",
+      "status": "done",
+      "why": "The AW concurrency group used github.run_id for scheduled runs, so every 15-minute scan got its own group and two scans could pick the same board item.",
+      "acceptance": "Scheduled scans share one concurrency group (no cancel-in-progress), dispatch runs stay per-issue, and the rendered template is tested.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "concurrency.group is factory-${{ inputs.issue_number || 'factory-scan' }} with cancel-in-progress: false; job-discriminator uses the same key for the conclusion job. Template and repo workflow updated, lock recompiled (0 warnings), regression assertion added to the hardened-AW test. npm test 98/98, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:25:00.000Z"
     }
   ],
   "last_checks": {

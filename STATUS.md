@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 24: T-037 shipped)
+Last updated: 2026-12-11 (cycle 25: T-038 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -137,7 +137,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-037. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-038. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -145,7 +145,8 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-Next locally-verifiable candidates: board write-back telemetry (F12), F9 one owner for the scan.
+Next locally-verifiable candidates: board write-back telemetry (F12), the remaining F9 half (one
+owner for the scan: remove the AW's own scanner and let the controller schedule).
 
 ## 6. Task log
 
@@ -784,3 +785,29 @@ and `renderFactory` fills `__STATUS_LIST__` / `__PHASE_LIST__` in templates/fact
 `.github/factory/chat-session.mjs` ships standalone to target repos, so it keeps its own copy guarded
 by drift tests that compare its constants and both workflow docs against the canonical lists.
 Files: lib/statuses.js, lib/board.js, lib/setup.js, templates/factory.md, test/chat-session.test.js, STATUS.md, .factory/state.json
+
+### [T-038] Serialize scheduled scans in one concurrency group
+Status: DONE
+Source: docs/research/board-layer.md (F9)
+Evidence:
+  $ npm test
+  ✔ renderFactory ships a hardened AW: fail-closed App, least-privilege egress, concurrency guard
+  ℹ tests 98 · pass 98 · fail 0   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ grep -n "^concurrency" -A3 .github/workflows/factory.lock.yml
+  85:concurrency:
+  86-  cancel-in-progress: false
+  87-  group: factory-${{ github.event.inputs.issue_number || 'factory-scan' }}
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: Scheduled scans share one concurrency group (no cancel-in-progress), dispatch runs stay
+per-issue, and the rendered template is tested.
+Fix: `concurrency.group` is `factory-${{ github.event.inputs.issue_number || 'factory-scan' }}` with
+`cancel-in-progress: false` (was the auto-generated group keyed on `github.run_id` for scheduled runs);
+`job-discriminator` uses the same key for the conclusion job. Template and repo workflow updated, the
+lock recompiled, and a regression assertion added to the hardened-AW test.
+Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml, test/setup.test.js, STATUS.md, .factory/state.json

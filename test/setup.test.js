@@ -175,6 +175,9 @@ test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress
   assert.doesNotMatch(out, /ignore-if-missing: true/);
   assert.equal((out.match(/ignore-if-missing: false/g) || []).length, 2, 'both App blocks fail closed');
   assert.match(out, /^concurrency:$/m);
+  // Scheduled scans share one concurrency group instead of a unique run_id (F9).
+  assert.ok(out.includes("group: factory-${{ github.event.inputs.issue_number || 'factory-scan' }}"));
+  assert.match(out, /^  cancel-in-progress: false$/m);
   const egress = out.split('network:')[1].split('runs-on:')[0];
   for (const eco of ['defaults', 'github', 'node', 'python']) {
     assert.match(egress, new RegExp(`^\\s+- ${eco}$`, 'm'), `${eco} stays allowed`);
