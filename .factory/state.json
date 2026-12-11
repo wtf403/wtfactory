@@ -3,9 +3,9 @@
  "repo": "/Users/wtf403/repos/wtfactory",
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
- "cycle": 48,
- "last_cycle_at": "2026-12-11T17:40:00.000Z",
- "last_task": "T-062",
+ "cycle": 49,
+ "last_cycle_at": "2026-12-11T17:46:00.000Z",
+ "last_task": "T-063",
  "backlog": [
   {
    "id": "T-001",
@@ -978,6 +978,22 @@
    ],
    "notes": "Added an optional actions/create-github-app-token step (if vars.APP_ID, continue-on-error) and GH_TOKEN: secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token in the preflight and sync steps; README documents the board credential and why the session controller still needs the PAT (actions: write). New regression test; npm test 156/156, actionlint exit 0, init dry run exit 0, doctor green.",
    "updated_at": "2026-12-11T17:40:00.000Z"
+  },
+  {
+   "id": "T-063",
+   "title": "npm publish has never advanced past 0.1.7 (NPM_TOKEN is unauthorized)",
+   "priority": "P1",
+   "phase": 5,
+   "source": "failed Release run 48839415966 (workflow_dispatch for v0.1.66)",
+   "status": "blocked",
+   "why": "Every release run that actually publishes fails, so npm still serves 0.1.7 while the repo is at 0.1.66. The auto-publish loop hides it: it tags a new version each push because the version is never on npm.",
+   "acceptance": "`npm view wtfactory version` equals the latest release tag, i.e. a Release run publishes successfully.",
+   "verify": [
+    "npm view wtfactory versions",
+    "gh run view 48839415966"
+   ],
+   "notes": "PUT https://registry.npmjs.org/wtfactory -> 404 (npm hides a package the token cannot publish to). The package is owned by wtf403, so the token is the problem: the repo NPM_TOKEN secret and the local ~/.npmrc token both return 401/404. Rotating the npm token (and updating the repo secret) is a human credential decision.",
+   "updated_at": "2026-12-11T17:46:00.000Z"
   }
  ],
  "last_checks": {

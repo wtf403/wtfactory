@@ -106,6 +106,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   projects write) and falls back to `GH_AW_GITHUB_TOKEN`; with neither it still fails closed, now
   naming both options. The session controller keeps needing the PAT because it dispatches workflow
   runs (`actions: write`, which the App lacks).
+- **T-063** (BLOCKED) npm publish has never advanced past 0.1.7: the publish step of Release run
+  48839415966 got `404 PUT https://registry.npmjs.org/wtfactory` even though the package is owned by
+  wtf403, and both the repo `NPM_TOKEN` and the local `~/.npmrc` token are unauthorized. Rotating the
+  npm token and updating the repo secret is a human credential decision. The auto-publish loop hides
+  this by tagging a new version on every push (it refuses to reuse a tagged version).
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -222,6 +227,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
 - **T-061** board sync startup is fixed and the sync now accepts the App credentials, but this repo has neither `APP_ID`/`APP_PRIVATE_KEY` nor a Projects-capable `GH_AW_GITHUB_TOKEN`, so the fail-closed preflight stops the job (human credential decision).
+- **T-063** npm publish is unauthorized: npm serves 0.1.7 while the repo is at 0.1.66, and both the repo `NPM_TOKEN` and the local npm token are rejected (404/401). A human must rotate the npm token and update the repo secret.
 
 ## 6. Task log
 
@@ -1497,3 +1503,31 @@ Note: this repo still has neither credential, so T-061 stays blocked here; an in
 `APP_ID`/`APP_PRIVATE_KEY` from the installer no longer needs a second token for the board sync.
 Files: .github/workflows/factory-board-sync.yml, .github/factory/README.md, test/setup.test.js,
 STATUS.md, .factory/state.json
+
+### [T-063] npm publish has never advanced past 0.1.7
+Status: BLOCKED (the npm credential is unauthorized)
+Source: failed Release run 48839415966 (workflow_dispatch for v0.1.66)
+Evidence:
+  $ npm view wtfactory versions maintainers
+  versions = ['0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7']
+  maintainers = 'wtf403 <max@wtf403.xyz>'
+  $ npm view wtfactory version
+  0.1.7
+
+  $ gh run view --job 150175197248 --log   # Release run 48839415966, "Publish to NPM" step
+  npm notice Publishing to https://registry.npmjs.org/ with tag latest and public access
+  npm notice publish Signed provenance statement ...
+  npm error code E404
+  npm error 404 Not Found - PUT https://registry.npmjs.org/wtfactory - Not found
+  npm error 404  'wtfactory@0.1.66' is not in this registry.
+  ##[error]Process completed with exit code 1.
+
+  $ npm whoami      # local token, same failure
+  npm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami
+Acceptance: `npm view wtfactory version` equals the latest release tag (a Release run publishes).
+Why it is blocked: the package exists and is owned by wtf403, so the 404 is npm hiding it from a
+token that cannot publish: both the repo `NPM_TOKEN` secret and the local `~/.npmrc` token are
+rejected. Rotating the npm token and updating the repo secret is a human credential decision.
+Note: the auto-publish job hides this by tagging a new version on every push (it refuses to reuse a
+version that is already tagged), so each release creates a tag whose npm publish then fails.
+Files: STATUS.md, .factory/state.json
