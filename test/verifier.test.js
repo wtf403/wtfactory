@@ -45,7 +45,9 @@ function fixtureRepo(t) {
     writeFileSync(join(dir, rel), content);
   };
   git('init', '-q', '-b', 'main');
-  write('package.json', `${JSON.stringify({ name: 'fixture', private: true, scripts: { test: 'node --test test/*.test.js' } }, null, 2)}\n`);
+  // type: module matters: Node 18 has no ESM syntax detection, so an ESM test
+  // file in a CommonJS package fails there for a reason unrelated to the oracle.
+  write('package.json', `${JSON.stringify({ name: 'fixture', private: true, type: 'module', scripts: { test: 'node --test test/*.test.js' } }, null, 2)}\n`);
   write('lib/math.js', 'export const add = (a, b) => a + b;\n');
   write('test/math.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../lib/math.js';\ntest('adds', () => assert.equal(add(1, 2), 3));\n");
   git('add', '-A');
@@ -131,7 +133,7 @@ test('the oracle runs the base suite against the PR code, even when the PR edits
   repo.write('lib/math.js', 'export const add = (a, b) => a - b;\n');
   // The PR "fixes" the test to match its broken code and weakens the command.
   repo.write('test/math.test.js', "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from '../lib/math.js';\ntest('adds', () => assert.equal(add(1, 2), -1));\n");
-  repo.write('package.json', `${JSON.stringify({ name: 'fixture', private: true, scripts: { test: 'true' } }, null, 2)}\n`);
+  repo.write('package.json', `${JSON.stringify({ name: 'fixture', private: true, type: 'module', scripts: { test: 'true' } }, null, 2)}\n`);
   repo.git('commit', '-qam', 'pr');
   const base = repo.git('rev-parse', 'main').trim();
   const dir = workspace(t);
