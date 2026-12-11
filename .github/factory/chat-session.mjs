@@ -271,9 +271,21 @@ export function parseProjectUrl(url) {
   return { kind: m[1] ? 'organization' : 'user', owner: m[1] || m[2], number: Number(m[3]) };
 }
 
+/**
+ * The field-value shapes the controller reads. Kept in one constant so the
+ * board query and the follow-up page query can never disagree on what a value
+ * looks like.
+ */
+const FIELD_VALUE_NODES = '... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}';
+
 /** GraphQL document that reads Status, Priority, labels and open/closed state for every item of one project. */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:100){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}}}`;
+}
+
+/** GraphQL document that reads the next page of one item's field values. */
+export function fieldValuesPageQuery() {
+  return `query($id:ID!,$after:String){node(id:$id){... on ProjectV2Item{fieldValues(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}`;
 }
 
 /** Telemetry fields the controller writes back, by Projects V2 type. */
@@ -354,6 +366,40 @@ function mergeBoardPages(pages) {
 }
 
 /**
+ * Every field value of one item. Projects V2 serves an item's field values one
+ * page at a time (`fieldValues(first:100)`), and a board with many fields (the
+ * installer's own ten custom fields plus GitHub's built-ins) can exceed one
+ * page: reading only the first page silently loses Status, which is the whole
+ * decision input. The remaining pages are read by item id while hasNextPage is
+ * true; a page without a usable cursor stops the walk instead of looping.
+ */
+export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) {
+  const fv = node?.fieldValues;
+  if (!fv || !node?.id) return node;
+  fv.nodes = fv.nodes || [];
+  let info = fv.pageInfo || {};
+  let after = info.endCursor || '';
+  for (let i = 0; i < maxPages && info.hasNextPage && after; i++) {
+    const payload = run([
+      'api', 'graphql',
+      '-f', `query=${fieldValuesPageQuery()}`,
+      '-f', `id=${node.id}`,
+      '-f', `after=${after}`,
+    ]);
+    if (payload && payload.errors && payload.errors.length) {
+      throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+    }
+    const conn = payload?.data?.node?.fieldValues;
+    fv.nodes.push(...(conn?.nodes || []));
+    const next = conn?.pageInfo || {};
+    if (!next.hasNextPage || !next.endCursor || next.endCursor === after) return node;
+    info = next;
+    after = next.endCursor;
+  }
+  return node;
+}
+
+/**
  * Every page of the board. Projects V2 serves items one page at a time
  * (`items(first:100)`), so reading a single page silently loses every item past
  * it: a scan would never see them, and admission would re-add issues that are
@@ -378,6 +424,9 @@ export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
       throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
     }
     const conn = CONN(payload) || null;
+    // Field values are a nested connection with their own cursor: finish each
+    // item before the page counts as read.
+    for (const node of conn?.items?.nodes || []) readItemFieldValues(node, { run });
     pages.push(conn);
     const info = conn?.items?.pageInfo || {};
     if (!info.hasNextPage || !info.endCursor || info.endCursor === after) return pages;
