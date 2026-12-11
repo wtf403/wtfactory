@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 39: T-052 shipped)
+Last updated: 2026-12-11 (cycle 40: T-053 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -62,6 +62,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-052** the installer creates the `factory` admission label (idempotently, never overwriting an
   existing one), so a fresh board can actually receive work; the docs no longer tell the user to
   run `gh label create factory` by hand.
+- **T-053** repo hygiene (D-series P2): `.gitignore` covers the unrelated local checkouts and build
+  output (`ai-software-factory/`, `storybook/`, `www/`), so `git status` is clean and a 288 MB
+  directory can never be committed by accident.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -169,11 +172,11 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycles 35–39 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
+Cycles 35–40 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
 validation, D16), T-050 (the release installer dry run is no longer a swallowed no-op), T-051
-(the installed factory README ships with the controller) and T-052 (the install creates the
-admission label). The backlog is drained again: `node scripts/factory-manager.mjs` reports
-"none ready" until a new task is added.
+(the installed factory README ships with the controller), T-052 (the install creates the
+admission label) and T-053 (repo hygiene). The backlog is drained again:
+`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1217,3 +1220,19 @@ user to run `gh label create factory`.
 Files: lib/setup.js, bin/wtfactory.js, test/setup.test.js, templates/factory.md,
 .github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
 .github/factory/chat-session.mjs, STATUS.md, .factory/state.json
+
+### [T-053] Keep the working tree clean (repo hygiene)
+Status: DONE
+Source: docs/research/factory-docs.md (P2, repo hygiene)
+Evidence:
+  $ git status --porcelain
+  M .gitignore
+  (one line: only the intended change; before it listed ai-software-factory/, storybook/ and www/)
+
+  $ npm test
+  ℹ tests 137 · pass 137 · fail 0   (exit 0)
+Acceptance: `git status` no longer shows unrelated local directories, and they cannot be committed by accident.
+Fix: `.gitignore` now covers `ai-software-factory/`, `storybook/` (288 MB of local checkout) and
+`www/` (build output) with a comment saying they are never part of the package or the factory's
+commits.
+Files: .gitignore, STATUS.md, .factory/state.json

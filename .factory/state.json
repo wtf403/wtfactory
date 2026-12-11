@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 39,
-  "last_cycle_at": "2026-12-11T17:05:00.000Z",
-  "last_task": "T-052",
+  "cycle": 40,
+  "last_cycle_at": "2026-12-11T17:25:00.000Z",
+  "last_task": "T-053",
   "backlog": [
     {
       "id": "T-001",
@@ -814,6 +814,22 @@
       ],
       "notes": "stepAdmissionLabel lists labels (gh label list --json name) and creates `factory` only when missing (never overwrites an existing label); dry run prints the plan. planAdmissionLabel unit-tested; the step is tested for create/exists/dry with a fake run. Docs and the controller comment updated. npm test 137/137, gh aw compile 0 warnings, dry run exit 0.",
       "updated_at": "2026-12-11T17:05:00.000Z"
+    },
+    {
+      "id": "T-053",
+      "title": "Keep the working tree clean (repo hygiene)",
+      "priority": "P3",
+      "phase": 4,
+      "source": "docs/research/factory-docs.md (P2, repo hygiene)",
+      "status": "done",
+      "why": "Every cycle started with three untracked local directories in git status (288 MB of storybook among them), so an accidental `git add -A` could commit unrelated checkouts.",
+      "acceptance": "`git status` no longer shows unrelated local directories, and they cannot be committed by accident.",
+      "verify": [
+        "git status --porcelain",
+        "npm test"
+      ],
+      "notes": ".gitignore covers ai-software-factory/, storybook/ and www/. git status is clean apart from the intended change; npm test 137/137.",
+      "updated_at": "2026-12-11T17:25:00.000Z"
     }
   ],
   "last_checks": {
