@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import {
   prUrlFrom,
   openSetupPr,
@@ -210,5 +214,84 @@ test('renderFactory rejects values that are not the expected shape', () => {
   };
   for (const [field, value] of Object.entries(bad)) {
     assert.throws(() => renderFactory({ ...VALID_TEMPLATE_VALUES, [field]: value }), undefined, field);
+  }
+});
+
+// gh-aw v0.88.7 stages the Copilot CLI on ARC/DinD even when the engine is pi,
+// and the stock actions-runner image has no copilot binary: the staging step
+// runs `cp "" ...` and kills the agent job before Pi CLI starts. The template
+// seeds a stub on PATH; prove the staging step then succeeds, that the stub
+// fails loudly if Copilot is ever really invoked, and that a real CLI is left
+// alone.
+function extractStubScript(md) {
+  const lines = md.split('\n');
+  const step = lines.findIndex((l) => l.includes('- name: Seed Copilot CLI stub'));
+  assert.ok(step >= 0, 'the stub step is declared');
+  const run = lines.findIndex((l, i) => i > step && l.trim() === 'run: |');
+  assert.ok(run >= 0, 'the stub step has a run block');
+  const script = [];
+  for (let i = run + 1; i < lines.length; i++) {
+    if (lines[i].trim() === '') { script.push(''); continue; }
+    if (!lines[i].startsWith('      ')) break;
+    script.push(lines[i].slice(6));
+  }
+  return script.join('\n');
+}
+
+// The exact staging step gh-aw v0.88.7 emits for ARC/DinD: no -ef guard, so an
+// empty COPILOT_SRC is `cp ""`.
+const COPILOT_STAGING_STEP = [
+  'mkdir -p "${RUNNER_TEMP}/gh-aw/bin"',
+  'COPILOT_SRC="$(command -v copilot)"',
+  'cp "$COPILOT_SRC" "${RUNNER_TEMP}/gh-aw/bin/copilot"',
+  'chmod +x "${RUNNER_TEMP}/gh-aw/bin/copilot"',
+].join('\n');
+
+test('the template seeds a Copilot stub so ARC/DinD staging cannot fail the agent job', () => {
+  const md = renderFactory(VALID_TEMPLATE_VALUES);
+  assert.match(md.split('\n---\n')[0], /- name: Seed Copilot CLI stub for ARC\/DinD staging/,
+    'the step must be in the frontmatter, not the markdown body');
+  const script = extractStubScript(md);
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-copilot-'));
+  try {
+    const runnerTemp = join(dir, 'runner');
+    mkdirSync(runnerTemp, { recursive: true });
+    const ghPath = join(dir, 'github_path');
+    writeFileSync(ghPath, '');
+    const env = { ...process.env, RUNNER_TEMP: runnerTemp, GITHUB_PATH: ghPath };
+    let r = spawnSync('bash', ['-c', script], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const stubDir = readFileSync(ghPath, 'utf8').trim();
+    assert.match(stubDir, /copilot-stub$/);
+
+    r = spawnSync('bash', ['-c', COPILOT_STAGING_STEP], {
+      env: { ...env, PATH: `${stubDir}:${process.env.PATH}` }, encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `staging must succeed on a runner without copilot, got: ${r.stderr}`);
+    const staged = spawnSync(join(runnerTemp, 'gh-aw', 'bin', 'copilot'), [], { encoding: 'utf8' });
+    assert.equal(staged.status, 127);
+    assert.match(staged.stderr, /copilot CLI is not installed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the Copilot stub step leaves a real CLI alone', () => {
+  const script = extractStubScript(renderFactory(VALID_TEMPLATE_VALUES));
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-copilot-'));
+  try {
+    const realDir = join(dir, 'real');
+    mkdirSync(realDir);
+    writeFileSync(join(realDir, 'copilot'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const ghPath = join(dir, 'github_path');
+    writeFileSync(ghPath, '');
+    const r = spawnSync('bash', ['-c', script], {
+      env: { ...process.env, RUNNER_TEMP: join(dir, 'runner'), GITHUB_PATH: ghPath, PATH: `${realDir}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(readFileSync(ghPath, 'utf8'), '', 'nothing is appended when copilot already exists');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
