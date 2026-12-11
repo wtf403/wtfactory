@@ -1,1 +1,7 @@
 node_modules/
+
+# Local, unrelated checkouts and build output that sit in this working tree.
+# They are never part of the package or the factory's commits.
+ai-software-factory/
+storybook/
+www/
