@@ -187,6 +187,11 @@ try {
   else if (cmd === 'init') await cmdInit();
   else { console.error(`unknown command: ${cmd}`); help(); process.exit(1); }
 } catch (e) {
+  if (e && e.name === 'CancelledError') {
+    // Ctrl-C on a prompt is a deliberate stop, not an error to dump.
+    s.cancel('Cancelled.');
+    process.exit(130);
+  }
   s.log.error(e.message || String(e));
   process.exit(1);
 }
