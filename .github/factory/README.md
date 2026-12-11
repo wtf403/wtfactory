@@ -37,7 +37,12 @@ Check the toolchain with `npx wtfactory doctor` (gh auth, gh aw, git). The `Stat
 options themselves live on the board: Project → Settings → Fields → Status.
 
 The controller is the only scanner: it picks one open item off the board and
-dispatches one session for it. On dispatch it writes telemetry back to the item:
+dispatches one session for it. On a scheduled dispatch it also admits work: every
+open issue labeled `factory` that is not on the board yet is added as `TODO`
+(create the label once with `gh label create factory`; `FACTORY_ADMIT_LABELS`
+overrides the label, comma-separated). Removing the label and the item from the
+board keeps an issue out; already-admitted items are never re-added.
+On dispatch it writes telemetry back to the item:
 `Attempt` (incremented), `PR` and `Head SHA` when a pull request exists, and
 `Blocker Reason` (set on a failed dispatch, cleared on a successful one). Fields
 the board does not have are skipped, never created, and a telemetry failure never

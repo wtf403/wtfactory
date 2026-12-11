@@ -11,7 +11,7 @@ No local server: GitHub is the backend, and the `gh` CLI does the auth.
 ## Flow
 
 1. **App** — verifies the App slug exists and belongs to the signed-in `gh` user, then opens `github.com/apps/<slug>/installations/new`; install on the repo, come back. The optional installation id you enter is used in the ARC secret instructions.
-2. **Board** — creates the Project V2 (`TODO|Analytics|InProgress|Test|Review|Completed` + fields) via API. Needs `project` scope once: `gh auth refresh -s project`.
+2. **Board** — creates the Project V2 (`TODO|Analytics|InProgress|Test|Review|Completed` + fields) via API. Needs `project` scope once: `gh auth refresh -s project`. Admission is automatic: label an issue `factory` (create it once with `gh label create factory`) and the session controller adds it to the board as `TODO` on its next scan, never duplicating an item already there.
 3. **AW** — renders `templates/factory.md` (Pi harness, your gateway), compiles with `gh aw`, opens a `factory/setup` PR. The workflow is hardened: App credentials fail closed (`ignore-if-missing: false`), egress is a least-privilege allowlist (`defaults`, `github`, `node`, `python`, your gateway), and runs are serialized per issue by a concurrency guard.
 4. **Vars/secrets** — `PI_PROVIDER_BASE_URL` (no default: pass `--pi-base` or set the env var; https unless `--insecure-http`), `PI_MODEL`, `PROJECT_URL` as vars; provider key via hidden prompt straight into the repo secret.
 5. **Runner** — writes a hardened `arc-scaleset.yaml` (no service-account token, dropped capabilities, resource limits, pinned runner image and Helm chart versions) and prints the Helm install for your cluster.

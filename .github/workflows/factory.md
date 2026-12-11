@@ -130,6 +130,11 @@ does its phase, and records everything on the issue or pull request
 (comments, labels, sub-issues, PRs). It never depends on hidden local state:
 a fresh clone with board access can continue any delivery.
 
+Admission is the one board write outside a human drag: the session controller
+adds every open issue labeled `factory` to the board as `TODO` (create the label
+once with `gh label create factory`; `FACTORY_ADMIT_LABELS` overrides it), so the
+board is a complete queue. An issue already on the board is never added twice.
+
 ## Step 0 — resolve and claim (every run starts here)
 
 1. Resolve the work item: from the label event or from `inputs.issue_number`.
