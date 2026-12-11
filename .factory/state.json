@@ -410,6 +410,45 @@
       ],
       "notes": "PR #77 (1d1b634). Runner pod: automountServiceAccountToken false, capabilities drop ALL, allowPrivilegeEscalation false, seccomp RuntimeDefault, cpu/memory/ephemeral-storage requests+limits. Pinned actions-runner 2.339.0 and charts 0.15.1 (GHCR tags verified). --namespace/--runner-group/--max-runners/--container-mode wired through arc and init with validation; doctor reports kubectl/helm. npm test 85/85, dry run exit 0.",
       "updated_at": "2026-12-11T13:52:20.198Z"
+    },
+    {
+      "id": "T-027",
+      "title": "Switch the default ARC container mode off privileged dind",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6)",
+      "status": "blocked",
+      "why": "The dind sidecar is privileged by default; a privileged pod is node-level access for agent-generated code.",
+      "acceptance": "Default containerMode is kubernetes (or the chart proves dind containment), backed by a rendered manifest check on a real cluster.",
+      "verify": [],
+      "blocked_by": "Needs a live Kubernetes cluster and a product decision on the default; cannot be verified locally.",
+      "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-028",
+      "title": "Add a NetworkPolicy for the runner namespace",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6)",
+      "status": "blocked",
+      "why": "Without a NetworkPolicy the runner pod is not bounded to the egress domains the AW allows.",
+      "acceptance": "A NetworkPolicy manifest for the runner namespace ships and is applied in the runbook; verified on a cluster.",
+      "verify": [],
+      "blocked_by": "Needs a live cluster (CNI-dependent).",
+      "updated_at": "2026-12-11T13:54:05.612Z"
+    },
+    {
+      "id": "T-029",
+      "title": "Stop handing raw secrets to the agent engine",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A7), factory-docs.md",
+      "status": "blocked",
+      "why": "The AW engine gets OPENAI_API_KEY and the App private key while bash is unrestricted; safe-outputs limits writes, not reads.",
+      "acceptance": "The compiled workflow has no long-lived provider/App secret in the agent container env (api-proxy / gh-proxy instead), or the residual risk is documented and accepted.",
+      "verify": [],
+      "blocked_by": "Needs a design decision on the proxy contract and a live run to verify.",
+      "updated_at": "2026-12-11T13:54:05.612Z"
     }
   ],
   "last_checks": {
