@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 19: T-032 shipped)
+Last updated: 2026-12-11 (cycle 20: T-033 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -26,26 +26,28 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-032** unattended installs: `--yes` never prompts (no browser either), and secrets come from
   `PI_API_KEY` / `APP_PRIVATE_KEY` / `APP_ID` / `APP_INSTALLATION_ID`; the same env vars are used
   instead of prompting even without `--yes`.
-- Release tags: v0.1.16 … v0.1.32.
-- Verification per task: `npm test` (65 → 90 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- **T-033** docs/CLI drift (I-18): `arc --help` is now a real help path, `.github/factory/README.md`
+  no longer advertises the nonexistent `doctor --repo`, and the README copy-paste line is gone.
+- Release tags: v0.1.16 … v0.1.33.
+- Verification per task: `npm test` (65 → 92 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
 ## 1. Verified project snapshot
 
-- Branch `main`, HEAD `4bef85b` (post-v0.1.32; a merge to `main` triggers the release workflow).
+- Branch `main`, HEAD `a9d55bd` (post-v0.1.33; a merge to `main` triggers the release workflow).
   The tracked tree is clean. Untracked local directories (`ai-software-factory/`, `storybook/`,
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 90 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 92 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
   `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
   vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
   T-007, T-008, T-009, T-012 and T-026 in section 6.
-- `node bin/wtfactory.js --version` prints `0.1.32`, read from `package.json` (`createRequire`), so the CLI
+- `node bin/wtfactory.js --version` prints `0.1.33`, read from `package.json` (`createRequire`), so the CLI
   and package version cannot drift again. See the T-002 entry in section 6.
 - `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git); kubectl/helm are
   reported as informational rows because they are only needed on the ARC cluster host.
@@ -133,7 +135,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-032. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-033. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -141,9 +143,8 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-Next locally-verifiable candidates: I-18 docs/CLI drift (`doctor --repo` advertised but unsupported,
-`arc --help` missing, README copy-paste smell), the install end-of-run summary, F11 single source for
-the status/phase lists.
+Next locally-verifiable candidates: the install end-of-run summary, F11 single source for the
+status/phase lists, idempotent board creation (F13).
 
 ## 6. Task log
 
@@ -665,3 +666,24 @@ browser opener and the installation-id prompt, reading APP_INSTALLATION_ID inste
 is the single digits-only rule. README documents the unattended form. A missing value is skipped with a
 warning naming the env var.
 Files: bin/wtfactory.js, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json
+
+### [T-033] Fix docs/CLI drift
+Status: DONE
+Source: docs/research/installer-flow.md (I-18)
+Evidence:
+  $ npm test
+  ✔ arc --help is a real help path (regression: I-18)
+  ✔ arc without --org still fails with usage
+  ℹ tests 92 · pass 92 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js arc --help; echo $?
+  Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label] ...
+  0
+  $ node bin/wtfactory.js arc; echo $?
+  Usage: ...   1
+Acceptance: The documented CLI surface exists (or the docs stop claiming it does).
+Fix: `arc --help` prints the full option list and exits 0 (without --org it is still an error, exit 1);
+`.github/factory/README.md` no longer advertises `wtfactory doctor --repo OWNER/REPO` (doctor takes no
+repo) and points at the board settings for the Status options; the unrelated "Excalidrop-style" line in
+README.md is replaced. New test/cli.test.js spawns the CLI for both paths.
+Files: bin/wtfactory.js, .github/factory/README.md, README.md, test/cli.test.js, STATUS.md, .factory/state.json

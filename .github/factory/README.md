@@ -33,7 +33,8 @@ machine and must hold exactly:
 
     TODO | Analytics | InProgress | Test | Review | Completed
 
-Check it with `npx wtfactory doctor --repo OWNER/REPO`.
+Check the toolchain with `npx wtfactory doctor` (gh auth, gh aw, git). The `Status`
+options themselves live on the board: Project → Settings → Fields → Status.
 
 ## Working
 
