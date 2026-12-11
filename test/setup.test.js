@@ -532,6 +532,17 @@ test('the install creates the admission label once (regression: F5 follow-up)', 
   const dryCalls = [];
   await stepAdmissionLabel({ repo: 'o/r', dry: true, run: (a) => { dryCalls.push(a); return { status: 0, stdout: '', stderr: '' }; } });
   assert.equal(dryCalls.length, 0, 'a dry run writes nothing');
+
+  // The listing is one capped page: a label that exists but was past it makes
+  // `gh label create` fail with "already exists", which is not an install failure.
+  const raced = await stepAdmissionLabel({
+    repo: 'o/r',
+    dry: false,
+    run: (args) => (args[1] === 'list'
+      ? { status: 0, stdout: JSON.stringify([]), stderr: '' }
+      : { status: 1, stdout: '', stderr: 'HTTP 422: Validation Failed (already_exists) label already exists' }),
+  });
+  assert.equal(raced.created, false, 'an existing label is not a failure');
 });
 
 test('the installer ships a default policy file', () => {

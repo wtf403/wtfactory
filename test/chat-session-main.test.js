@@ -85,7 +85,12 @@ test('main() reads the board, decides from it and plans the dispatch (no phase h
     const calls = fake.calls().map((c) => c.join(' '));
     assert.ok(calls.some((c) => /^api repos\/o\/r\/issues\/7\/comments --paginate$/.test(c)), calls.join('\n'));
     assert.ok(calls.some((c) => c.startsWith('api graphql')), 'board queried');
-    assert.ok(calls.some((c) => c.startsWith('run list')), 'live runs queried');
+    const runList = calls.find((c) => c.startsWith('run list'));
+    assert.ok(runList, 'live runs queried');
+    // gh pages at 30 by default: a truncated list could hide this item's live
+    // run and let a second agent dispatch onto the same branch.
+    assert.match(runList, /--limit \d+/);
+    assert.match(calls.find((c) => c.startsWith('pr list')), /--limit \d+/);
   } finally {
     fake.restore();
   }

@@ -15,6 +15,8 @@ import {
   statusFromProjectItems,
   itemsFromProjectPayload,
   readBoard,
+  readBoardPages,
+  readItemFieldValues,
   scanTarget,
   scanQueue,
   resolveBoardStatus,
@@ -596,4 +598,49 @@ test('the board read follows every field-value page, so Status past the first pa
   };
   assert.deepEqual(readBoard({ projectUrl: url, run: broken }).map((i) => i.number), [9]);
   assert.equal(n, 1);
+});
+
+test('the board query asks for every label and field GitHub will serve (T-092)', () => {
+  for (const kind of ['organization', 'user']) {
+    const q = boardStatusQuery(kind);
+    assert.match(q, /fields\(first:100\)/, 'field ids are read at the per-connection maximum');
+    assert.match(q, /labels\(first:100\)/, 'the blocked label cannot fall past the first page');
+    assert.doesNotMatch(q, /labels\(first:20\)/);
+  }
+});
+
+test('a board read that hits its page cap says so instead of returning half a board (T-092)', () => {
+  const url = 'https://github.com/orgs/o/projects/9';
+  let n = 0;
+  const endless = () => ({
+    data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo: { hasNextPage: true, endCursor: `c${++n}` },
+      nodes: [{ id: `I${n}`, content: { number: n }, fieldValues: { pageInfo: { hasNextPage: false }, nodes: [] } }],
+    } } } },
+  });
+  const warnings = [];
+  const pages = readBoardPages({ projectUrl: url, run: endless, maxPages: 2, log: (m) => warnings.push(m) });
+  assert.equal(pages.length, 2);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /2-page cap/);
+
+  // A complete board (no next page) is never warned about.
+  const done = () => ({
+    data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo: { hasNextPage: false, endCursor: 'x' },
+      nodes: [{ id: 'I1', content: { number: 1 }, fieldValues: { pageInfo: { hasNextPage: false }, nodes: [] } }],
+    } } } },
+  });
+  const quiet = [];
+  readBoardPages({ projectUrl: url, run: done, maxPages: 2, log: (m) => quiet.push(m) });
+  assert.deepEqual(quiet, []);
+
+  // The nested field-value walk reports its own cap the same way.
+  const item = { id: 'I1', fieldValues: { pageInfo: { hasNextPage: true, endCursor: 'f1' }, nodes: [] } };
+  let f = 0;
+  const fieldRun = () => ({ data: { node: { fieldValues: { pageInfo: { hasNextPage: true, endCursor: `f${++f + 1}` }, nodes: [] } } } });
+  const fieldWarnings = [];
+  readItemFieldValues(item, { run: fieldRun, maxPages: 2, log: (m) => fieldWarnings.push(m) });
+  assert.equal(fieldWarnings.length, 1);
+  assert.match(fieldWarnings[0], /field values stopped at the 2-page cap/);
 });
