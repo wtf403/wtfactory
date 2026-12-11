@@ -396,8 +396,25 @@ export function runBelongsToItem(run, number) {
 }
 
 /** gh argv that dispatches the agentic workflow for one work item. */
-export function dispatchArgs({ repo, number, workflow = SESSION_WORKFLOW }) {
-  return ['workflow', 'run', workflow, '--repo', repo, '-f', `issue_number=${number}`];
+/** Workflow inputs are capped: a long steering comment must not bloat the dispatch. */
+export const STEER_INPUT_MAX = 4000;
+
+/** Steering comments joined into one workflow input (newline-separated, capped). */
+export function steerText(steer, max = STEER_INPUT_MAX) {
+  const items = (Array.isArray(steer) ? steer : [steer])
+    .map((s) => String(s ?? '').trim())
+    .filter(Boolean);
+  const text = items.join('\n');
+  return text.length > max ? `${text.slice(0, max)}\n… (truncated)` : text;
+}
+
+export function dispatchArgs({ repo, number, workflow = SESSION_WORKFLOW, steer = [] }) {
+  const args = ['workflow', 'run', workflow, '--repo', repo, '-f', `issue_number=${number}`];
+  // Steering is parsed and trust-filtered here; hand it to the run so it is an
+  // instruction the agent sees, not a comment it may or may not read.
+  const text = steerText(steer);
+  if (text) args.push('-f', `steer=${text}`);
+  return args;
 }
 
 /**
@@ -564,7 +581,7 @@ function main() {
   console.log(JSON.stringify({ thread, decision, claim: { held: claim.held, reason: claim.reason }, steerCount: steer.length }, null, 2));
   if (!decision.act) return;
 
-  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW });
+  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer });
   writeSummary(summaryMarkdown({
     repo, number, harness, thread, status, decision, steer,
     runUrl: `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions`,

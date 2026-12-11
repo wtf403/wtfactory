@@ -27,6 +27,9 @@ import {
   planTelemetry,
   itemFieldArgs,
   writeTelemetry,
+  dispatchArgs,
+  steerText,
+  STEER_INPUT_MAX,
   STATUSES as SESSION_STATUSES,
   PHASES as SESSION_PHASES,
 } from '../.github/factory/chat-session.mjs';
@@ -265,6 +268,31 @@ test('workflow docs list the canonical statuses and phases (regression: F11)', (
   const own = readFileSync('.github/workflows/factory.md', 'utf8').replace(/\s+/g, ' ');
   assert.ok(own.includes(STATUS_LIST), 'repo workflow lists every Status');
   assert.ok(own.includes(PHASE_LIST), 'repo workflow lists every phase');
+});
+
+test('steering reaches the dispatched run as a workflow input (regression: F8)', () => {
+  // The controller parses and trust-filters factory-steer comments; passing them
+  // as an input is what makes them an instruction instead of a comment the agent
+  // may never read.
+  const base = dispatchArgs({ repo: 'o/r', number: 12 });
+  assert.deepEqual(base, ['workflow', 'run', 'factory.lock.yml', '--repo', 'o/r', '-f', 'issue_number=12']);
+
+  const withSteer = dispatchArgs({ repo: 'o/r', number: 12, steer: ['prefer the smaller fix', '  '] });
+  assert.equal(withSteer[withSteer.indexOf('issue_number=12') - 1], '-f');
+  assert.equal(withSteer[withSteer.indexOf('-f', withSteer.indexOf('issue_number=12')) + 1], 'steer=prefer the smaller fix');
+
+  // A huge comment is capped so it cannot bloat the dispatch.
+  assert.equal(steerText(['x'.repeat(STEER_INPUT_MAX + 50)]).startsWith('x'.repeat(STEER_INPUT_MAX)), true);
+  assert.match(steerText(['x'.repeat(STEER_INPUT_MAX + 50)]), /truncated/);
+  assert.equal(steerText([]), '');
+});
+
+test('both workflow docs declare the steer input and use it (regression: F8)', () => {
+  for (const path of ['templates/factory.md', '.github/workflows/factory.md']) {
+    const doc = readFileSync(path, 'utf8');
+    assert.match(doc, /^\s+steer:\n\s+description:/m, `${path} declares the steer input`);
+    assert.match(doc, /inputs\.steer/, `${path} tells the agent to use inputs.steer`);
+  }
 });
 
 test('the session controller is the only board scanner (regression: F9)', () => {

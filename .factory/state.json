@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 28,
-  "last_cycle_at": "2026-12-11T15:10:00.000Z",
-  "last_task": "T-041",
+  "cycle": 29,
+  "last_cycle_at": "2026-12-11T15:40:00.000Z",
+  "last_task": "T-042",
   "backlog": [
     {
       "id": "T-001",
@@ -641,6 +641,22 @@
       ],
       "notes": "authScopes(run = gh) reads X-OAuth-Scopes from `gh api -i user` (null when absent or on failure); missingScopes never blocks on an unknown token; preflight({ aw, scopes }) appends the refresh hint. init asks for repo/workflow/project (unless --board-url) on a real run, board asks for project unless --dry-run; doctor and dry runs unchanged. npm test 105/105, init dry run exit 0.",
       "updated_at": "2026-12-11T15:10:00.000Z"
+    },
+    {
+      "id": "T-042",
+      "title": "Deliver steering to the dispatched run",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F8, delivery half)",
+      "status": "done",
+      "why": "The controller parsed and trust-filtered `factory-steer:` comments but only printed them in the job summary; the dispatched agent run never received them as an instruction (it might read the raw comments, from any author, or not at all).",
+      "acceptance": "A trusted steering instruction reaches the dispatched run as a workflow input that cannot change the process, capped so a huge comment cannot bloat the dispatch.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "steerText() joins parsed steering, capped at 4000 chars with a truncation marker; dispatchArgs adds `-f steer=...` only when non-empty and main() passes the collected steering. Both workflow docs declare the steer input; Step 0 item 4 says it may redirect the work, never the process or standing rules. Lock recompiled (0 warnings). npm test 107/107, dry run exit 0, doctor exit 0.",
+      "updated_at": "2026-12-11T15:40:00.000Z"
     }
   ],
   "last_checks": {

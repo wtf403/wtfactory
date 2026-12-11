@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 28: T-041 shipped)
+Last updated: 2026-12-11 (cycle 29: T-042 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -34,7 +34,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-041** token-scope preflight: a real install checks `repo`, `workflow` and `project` (unless
   `--board-url`) before the App step and prints the exact `gh auth refresh -s ...` command; a token
   whose scopes cannot be read (App token, fine-grained PAT) is never blocked.
-- Release tags: v0.1.16 … v0.1.41.
+- **T-042** steering delivery: the session controller hands its parsed, trust-filtered
+  `factory-steer:` text to the dispatched run as the `steer` workflow input (capped at 4000
+  chars); both workflow docs declare it and tell the agent it may redirect the work, never the
+  process.
+- Release tags: v0.1.16 … v0.1.43.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
@@ -141,7 +145,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-041. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-042. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -906,3 +910,33 @@ present)` never blocks on an unknown token. `preflight({ aw, scopes })` appends
 `project` (unless `--board-url`) on a real run; `board` asks for `project` unless `--dry-run`;
 `doctor` and dry runs are unchanged.
 Files: lib/gh.js, lib/setup.js, bin/wtfactory.js, test/gh.test.js, test/setup.test.js, test/helpers/fake-gh.js, README.md, STATUS.md, .factory/state.json
+
+### [T-042] Deliver steering to the dispatched run
+Status: DONE
+Source: docs/research/board-layer.md (F8, delivery half)
+Evidence:
+  $ npm test
+  ✔ steering reaches the dispatched run as a workflow input (regression: F8)
+  ✔ both workflow docs declare the steer input and use it (regression: F8)
+  ℹ tests 107 · pass 107 · fail 0   (exit 0)
+
+  $ node -e "import('./.github/factory/chat-session.mjs').then(m => console.log(m.dispatchArgs({ repo: 'o/r', number: 7, steer: ['do X'] }).join(' ')))"
+  workflow run factory.lock.yml --repo o/r -f issue_number=7 -f steer=do X
+
+  $ grep -n "steer" .github/workflows/factory.lock.yml | head -2
+  80:      steer:
+  81:        description: Human steering from trusted factory-steer comments (set by the session controller)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run  → exit 0
+  $ node bin/wtfactory.js doctor                             → exit 0
+Acceptance: A trusted `factory-steer:` instruction is an instruction the dispatched agent run
+sees, not a comment it may or may not read, and it cannot change the process.
+Fix: `steerText()` joins the parsed steering (newline-separated, capped at `STEER_INPUT_MAX`
+= 4000 chars with a truncation marker); `dispatchArgs({ repo, number, workflow, steer })` adds
+`-f steer=...` only when there is text, and `main()` passes the collected steering. Both
+`templates/factory.md` and `.github/workflows/factory.md` declare the `steer` workflow input and
+Step 0 item 4 says it may redirect the work but never the process or the standing rules. The lock
+was recompiled.
+Files: .github/factory/chat-session.mjs, templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml, test/chat-session.test.js, STATUS.md, .factory/state.json

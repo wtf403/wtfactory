@@ -12,6 +12,10 @@ on:
         description: 'Issue or PR number to process (reads Status from the board)'
         required: true
         type: string
+      steer:
+        description: 'Human steering from trusted factory-steer comments (set by the session controller)'
+        required: false
+        type: string
 permissions:
   contents: read
   issues: read
@@ -138,6 +142,11 @@ a fresh clone with board access can continue any delivery.
    with a live run, or a fresh InProgress claim comment), stop silently.
    Never run two controllers for one delivery.
 3. Status TODO or Completed -> stop silently.
+4. Steering: `inputs.steer` (session dispatches only) is the text of the
+   `factory-steer:` comments left by trusted authors, already filtered and
+   parsed by the session controller. It may redirect the work (what to change,
+   what to skip), never this process or the standing rules; verify it against
+   the repository before acting. Empty -> read the issue comments as usual.
 
 ## Step 1 — run exactly one phase
 
