@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 58,
-  "last_cycle_at": "2026-12-11T19:23:36.847Z",
-  "last_task": "T-078",
+  "cycle": 59,
+  "last_cycle_at": "2026-12-11T19:37:28.458Z",
+  "last_task": null,
   "backlog": [
     {
       "id": "T-001",
@@ -1230,6 +1230,22 @@
       ],
       "updated_at": "2026-12-11T19:23:36.846Z",
       "notes": "setupCommitPaths now accepts strings (the real caller) or {to} objects, dedupes and drops paths already covered by -A .github; the unit test uses the real shape. New test/init-e2e.test.js drives init --yes --no-app --board-url --pi-base with a fake gh and a bare git remote: asserts exit 0, the setup PR, the committed files, the gh calls (pr create base main, gateway/board variables, OPENAI_API_KEY secret, factory label) and that the cwd stays clean. Proven red against the old setupCommitPaths."
+    },
+    {
+      "id": "T-079",
+      "title": "Pin the ARC runner image by digest",
+      "priority": "P2",
+      "phase": 3,
+      "source": "docs/research/arc-runner.md A8 (the execution environment is not reproducible)",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "The runner image was pinned only by tag (2.339.0); a re-pushed tag silently changes what executes a job, so two installs months apart do not run the same runner.",
+      "acceptance": "The rendered scale set references ghcr.io/actions/actions-runner by tag@sha256 digest, the digest is a valid sha256, and a test fails if the digest is dropped.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T19:37:18.505Z",
+      "notes": "RUNNER_IMAGE_DIGEST is the ghcr.io multi-arch index digest for 2.339.0 (resolved from the registry: docker-content-digest sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359). The template renders tag@digest in both the header comment and the runner container image; test/arc.test.js asserts the digest format and the tag@digest image line. Bump tag and digest together."
     }
   ],
   "last_checks": {

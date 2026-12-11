@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor, RUNNER_IMAGE_TAG, ARC_CHART_VERSION } from '../lib/arc.js';
+import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor, RUNNER_IMAGE_TAG, RUNNER_IMAGE_DIGEST, ARC_CHART_VERSION } from '../lib/arc.js';
 import { renderFactory } from '../lib/setup.js';
 
 const base = { githubConfigUrl: 'https://github.com/o' };
@@ -83,7 +83,9 @@ test('githubConfigUrlFor uses the repo URL and refuses a bare user URL (regressi
 test('runner pod is hardened and the image is pinned (regression: A6/A8)', () => {
   const yaml = renderScaleSet(base);
   assert.match(yaml, /^    automountServiceAccountToken: false$/m);
-  assert.match(yaml, new RegExp(`image: ghcr\\.io/actions/actions-runner:${RUNNER_IMAGE_TAG.replaceAll('.', '\\.')}$`, 'm'));
+  // A tag can be re-pushed; the digest is what makes the runner reproducible.
+  assert.match(RUNNER_IMAGE_DIGEST, /^sha256:[0-9a-f]{64}$/);
+  assert.match(yaml, new RegExp(`image: ghcr\\.io/actions/actions-runner:${RUNNER_IMAGE_TAG.replaceAll('.', '\\.')}@${RUNNER_IMAGE_DIGEST}$`, 'm'));
   assert.doesNotMatch(yaml, /actions-runner:latest/);
   assert.match(yaml, /^          allowPrivilegeEscalation: false$/m);
   assert.match(yaml, /^            drop: \["ALL"\]$/m);

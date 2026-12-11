@@ -3,7 +3,9 @@
 # Install: see `npx wtfactory arc --help` output.
 #
 # Pinned versions (update deliberately, never float):
-#   runner image  ghcr.io/actions/actions-runner:__RUNNER_IMAGE_TAG__
+#   runner image  ghcr.io/actions/actions-runner:__RUNNER_IMAGE_TAG__@__RUNNER_IMAGE_DIGEST__
+#                 (tag for humans, digest for reproducibility: a re-pushed tag
+#                  must never silently change what runs a job)
 #   helm charts   0.15.1 (controller + scale set)
 #
 # githubConfigSecret must already exist in the release namespace; the chart does
@@ -28,7 +30,7 @@ template:
     automountServiceAccountToken: false
     containers:
       - name: runner
-        image: ghcr.io/actions/actions-runner:__RUNNER_IMAGE_TAG__
+        image: ghcr.io/actions/actions-runner:__RUNNER_IMAGE_TAG__@__RUNNER_IMAGE_DIGEST__
         command: ["/home/runner/run.sh"]
         # The dind sidecar injected by the chart stays privileged (Docker in
         # Docker requires it); the runner container itself does not need any

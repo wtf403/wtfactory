@@ -257,12 +257,12 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 57 shipped T-077 (the chat thread name now travels to the dispatched run).
+Cycle 59 shipped T-079 (the ARC runner image is now pinned by digest, so a re-pushed tag cannot
+change what executes a job).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
-choices (e.g. pinning the runner image by digest needs registry access; node selection for the
-runner pod is a scheduling preference), so the next cycle should either take one of those or
-re-audit a report against `main` first.
+choices (e.g. node selection for the runner pod is a scheduling preference), so the next cycle
+should either take one of those or re-audit a report against `main` first.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -1790,3 +1790,28 @@ board URL, arc-scaleset.yaml, chat-session/board-sync/factory README, factory-po
 compiled lock), the gh calls (PR against `main`, gateway/board variables, OPENAI_API_KEY secret,
 factory label) and that the working directory stays empty.
 Files: lib/setup.js, test/setup.test.js, test/init-e2e.test.js, test/helpers/fake-install-gh.js, STATUS.md, .factory/state.json
+
+### [T-079] Pin the ARC runner image by digest
+Status: DONE
+Source: docs/research/arc-runner.md A8 (the execution environment is not reproducible)
+Evidence:
+  $ curl -fsSI ... ghcr.io/v2/actions/actions-runner/manifests/2.339.0
+  content-type: application/vnd.oci.image.index.v1+json
+  docker-content-digest: sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359
+
+  $ node -e "import('./lib/arc.js').then(m => console.log(m.renderScaleSet({githubConfigUrl:'https://github.com/wtf403/wtfactory'}).split('\n').filter(l => l.includes('image:')).join('\n')))"
+          image: ghcr.io/actions/actions-runner:2.339.0@sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359
+
+  $ npm test
+  ℹ tests 180 · pass 180 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+Acceptance: The rendered scale set references the runner image by tag@sha256 digest, the digest is a
+valid sha256, and a test fails if the digest is dropped.
+Fix: The image was pinned only by tag; a re-pushed tag silently changes what executes a job, so two
+installs months apart do not run the same runner. `RUNNER_IMAGE_DIGEST` is now the ghcr.io
+multi-arch index digest for `RUNNER_IMAGE_TAG`, and the template renders `tag@digest` in the runner
+container image (and in the header comment). test/arc.test.js asserts the digest format and the
+tag@digest image line. Bump tag and digest together.
+Files: lib/arc.js, templates/arc-scaleset.yaml, test/arc.test.js, STATUS.md, .factory/state.json
+
