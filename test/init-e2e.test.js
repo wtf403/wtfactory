@@ -93,3 +93,50 @@ test('init runs end to end against a fake gh and ships the setup PR', { timeout:
   // No file was left behind in the working directory.
   assert.deepEqual(readdirSync(cwd), []);
 });
+
+test('a second init updates the setup PR instead of failing or duplicating it (regression: I-6)', { timeout: 120000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-rerun-'));
+  const remote = makeRemote(dir);
+  const binDir = join(dir, 'bin');
+  mkdirSync(binDir);
+  installFakeGh(binDir);
+  const log = join(dir, 'gh.log');
+  const prState = join(dir, 'gh.pr');
+  const cwd = join(dir, 'cwd');
+  mkdirSync(cwd);
+  const run = () => spawnSync(process.execPath, [CLI, 'init', 'acme/demo', '--yes', '--no-app',
+    '--board-url', BOARD, '--pi-base', GW], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 110000,
+    env: {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${process.env.PATH}`,
+      FAKE_GH_LOG: log,
+      FAKE_GH_STATE: prState,
+      FAKE_REMOTE: remote,
+      PI_API_KEY: '«redacted:sk-…»',
+      HOME: dir,
+      GIT_CONFIG_NOSYSTEM: '1',
+    },
+  });
+
+  const first = run();
+  assert.equal(first.status, 0, `first init failed:\n${first.stdout}\n${first.stderr}`);
+  assert.match(first.stdout, /Setup PR: https:\/\/github\.com\/acme\/demo\/pull\/1/);
+  const branchAfterFirst = git(['ls-remote', remote, 'refs/heads/factory/setup'], dir).trim();
+
+  const second = run();
+  assert.equal(second.status, 0, `second init failed:\n${second.stdout}\n${second.stderr}`);
+  // The existing PR is reused, not re-created.
+  assert.match(second.stdout, /Setup PR updated: https:\/\/github\.com\/acme\/demo\/pull\/1/);
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(calls.filter((c) => c[0] === 'pr' && c[1] === 'create').length, 1, 'pr create ran exactly once');
+  // The generated setup branch is replaced by the second run.
+  const branchAfterSecond = git(['ls-remote', remote, 'refs/heads/factory/setup'], dir).trim();
+  assert.notEqual(branchAfterSecond, branchAfterFirst, 'setup branch replaced');
+  assert.notEqual(branchAfterSecond, '', 'setup branch still exists');
+  // Neither run left a file behind in the working directory.
+  assert.deepEqual(readdirSync(cwd), []);
+});
+

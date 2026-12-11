@@ -3,8 +3,8 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 59,
-  "last_cycle_at": "2026-12-11T19:37:28.458Z",
+  "cycle": 60,
+  "last_cycle_at": "2026-12-11T19:40:07.811Z",
   "last_task": null,
   "backlog": [
     {
@@ -1246,6 +1246,23 @@
       ],
       "updated_at": "2026-12-11T19:37:18.505Z",
       "notes": "RUNNER_IMAGE_DIGEST is the ghcr.io multi-arch index digest for 2.339.0 (resolved from the registry: docker-content-digest sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359). The template renders tag@digest in both the header comment and the runner container image; test/arc.test.js asserts the digest format and the tag@digest image line. Bump tag and digest together."
+    },
+    {
+      "id": "T-080",
+      "title": "Regression-test the init re-run path",
+      "priority": "P1",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md I-6 (re-runs are not idempotent)",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "Re-run idempotency (T-024) was only covered by unit tests; nothing drove a second real init, so a regression in findOpenPr or the force-push path would recreate the PR or fail silently.",
+      "acceptance": "A second non-dry init against the same fake gh and remote exits 0, reports the existing PR as updated, runs pr create exactly once, and replaces the setup branch.",
+      "verify": [
+        "npm test",
+        "node --test test/init-e2e.test.js"
+      ],
+      "updated_at": "2026-12-11T19:39:57.787Z",
+      "notes": "The fake gh remembers the created PR in FAKE_GH_STATE, so the second run sees it exactly as GitHub would. The test asserts exit 0, \"Setup PR updated\", exactly one pr create, a replaced factory/setup branch and a clean cwd. Proven red by stubbing findOpenPr to return no PR."
     }
   ],
   "last_checks": {

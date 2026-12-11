@@ -257,8 +257,8 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 59 shipped T-079 (the ARC runner image is now pinned by digest, so a re-pushed tag cannot
-change what executes a job).
+Cycle 60 shipped T-080 (the init re-run path now has a real end-to-end regression test) after
+cycle 59 shipped T-079 (the ARC runner image is pinned by digest).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
 choices (e.g. node selection for the runner pod is a scheduling preference), so the next cycle
@@ -1814,4 +1814,28 @@ multi-arch index digest for `RUNNER_IMAGE_TAG`, and the template renders `tag@di
 container image (and in the header comment). test/arc.test.js asserts the digest format and the
 tag@digest image line. Bump tag and digest together.
 Files: lib/arc.js, templates/arc-scaleset.yaml, test/arc.test.js, STATUS.md, .factory/state.json
+
+### [T-080] Regression-test the init re-run path
+Status: DONE
+Source: docs/research/installer-flow.md I-6 (re-runs are not idempotent)
+Evidence:
+  $ node --test test/init-e2e.test.js
+  ✔ init runs end to end against a fake gh and ships the setup PR
+  ✔ a second init updates the setup PR instead of failing or duplicating it (regression: I-6)
+
+  $ (proven red: the same test with findOpenPr stubbed to return no PR)
+  ✖ a second init updates the setup PR instead of failing or duplicating it (regression: I-6)
+    AssertionError: The input did not match the regular expression /Setup PR updated: .../
+
+  $ npm test
+  ℹ tests 181 · pass 181 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+Acceptance: A second non-dry init against the same fake gh and remote exits 0, reports the existing PR
+as updated, runs `pr create` exactly once, and replaces the setup branch.
+Fix: The fake `gh` now remembers the created PR in `FAKE_GH_STATE`, so a second run sees it exactly as
+GitHub would. The new test drives init twice and asserts exit 0, "Setup PR updated", exactly one
+`pr create`, a replaced `factory/setup` branch and a clean cwd. Proven red by stubbing `findOpenPr`.
+Files: test/init-e2e.test.js, test/helpers/fake-install-gh.js, STATUS.md, .factory/state.json
+
 
