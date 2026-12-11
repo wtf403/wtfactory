@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 62: T-082 the independent verifier runs the hidden test oracle)
+Last updated: 2026-12-11 (cycle 63: T-083 evaluated the open PR #13 and rebased it green onto main)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -293,6 +293,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-061** board sync startup is fixed and the sync now accepts the App credentials, but this repo has neither `APP_ID`/`APP_PRIVATE_KEY` nor a Projects-capable `GH_AW_GITHUB_TOKEN`, so the fail-closed preflight stops the job (human credential decision).
 - **T-063** npm publish is unauthorized: npm serves 0.1.7 while the repo is at 0.1.66, and both the repo `NPM_TOKEN` and the local npm token are rejected (404/401). A human must rotate the npm token and update the repo secret.
 - **T-074** the repo's own Autonomous development process fails every scheduled run: the model key is rejected (`401 invalid_api_key`, `sk-3e25d…f470`) and each failure files a new `[aw]` issue (30+ open). The workflow itself initializes; the `OPENAI_API_KEY` repo secret must be rotated by a human.
+- **T-083** draft PR #13 (OIDC token broker + required Projects setup) is rebased green onto `main` as draft PR #123, but landing it means wiring the broker into the install flow and deploying the Cloudflare Worker, or retiring it (product decision + live deployment).
 
 ## 6. Task log
 
@@ -1911,5 +1912,30 @@ duplicating it. The fixture-repo tests prove the oracle red against a PR that ed
 broken code and weakens the test command, and green on an additive PR.
 Files: .github/factory/verifier.mjs, .github/workflows/factory-verify.yml, test/verifier.test.js,
 test/setup.test.js, .github/factory/README.md, package.json, lib/setup.js, STATUS.md, .factory/state.json
+
+### [T-083] Land or retire PR #13 (shared OIDC token broker + required Projects setup)
+Status: BLOCKED (product decision + broker deployment)
+Source: open draft PR #13 (`codex/factory-broker-installer`, authored 2026-10-06), evaluated in cycle 63
+Evidence:
+  $ git fetch origin codex/factory-broker-installer && git merge-tree --write-tree --name-only main FETCH_HEAD
+  8 conflicted files (.gitignore README.md bin/wtfactory.js lib/board.js lib/gh.js package.json
+  test/board.test.js test/package.test.js), 14 hunks
+  $ # rebased in a scratch worktree: main's CLI/board/tests kept, the branch's additive modules taken
+  $ npm ci && npm test
+  ℹ tests 212 · pass 212 · fail 0   (exit 0; main alone is 196)
+  $ npm --prefix broker ci && npm --prefix broker test
+  ℹ tests 20 · pass 20 · fail 0   (exit 0)
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → Dry run complete (exit 0)
+  $ node bin/wtfactory.js doctor                            → All good (exit 0)
+  $ gh pr list --state open --json number,isDraft,headRefName
+  #13 codex/factory-broker-installer (draft, untouched) · #123 factory/pr13-rebase (draft, new)
+Acceptance: the broker step is wired into the shipped install flow (or the broker is retired), the
+Worker is deployed with an enrolled repository, and the installer's required-Projects/profile/
+device-auth changes are either ported onto main's CLI or explicitly dropped.
+Why blocked: #123 as-is ships library modules the shipped CLI never calls and a broker that is not
+deployed. Choosing between "wire the broker + deploy the Worker" and "retire it" changes the
+installer's public behaviour and needs a Cloudflare deployment plus a live AW run. #13 stays open
+and untouched until that decision.
+Files: STATUS.md, .factory/state.json (the rebase itself is on branch `factory/pr13-rebase` → PR #123)
 
 

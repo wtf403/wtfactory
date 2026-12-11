@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 62,
-  "last_cycle_at": "2026-12-11T19:55:00.000Z",
-  "last_task": "T-082",
+  "cycle": 63,
+  "last_cycle_at": "2026-12-11T20:26:00.000Z",
+  "last_task": "T-083",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
       "title": "Make the release installer dry run real",
       "priority": "P2",
       "phase": 3,
-      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
+      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
       "status": "done",
       "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
       "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -1219,7 +1219,7 @@
       "title": "Fix the setup commit and verify the whole non-dry init end to end",
       "priority": "P0",
       "phase": 3,
-      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (§4 test gaps)",
+      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (\u00a74 test gaps)",
       "status": "done",
       "fixes_check": "npm-test",
       "why": "stepWorkflows passed plain path strings to setupCommitPaths, which mapped f.to -> undefined, so every real init died at git add after pushing nothing; no test drove the non-dry path, so it stayed hidden.",
@@ -1298,6 +1298,23 @@
       ],
       "notes": "Shipped .github/factory/verifier.mjs + factory-verify.yml: clean worktree of the PR head, base test tree restored, PR-only tests removed, base package.json scripts pinned, npm test as the hidden oracle (NODE_TEST_CONTEXT stripped so a nested runner cannot skip files), test-weakening detection (test-removal escape hatch), policy review reuse, AC1..ACn mapping (oracle-exception escape hatch), one sticky verdict comment, non-zero on failure. Real oracle run on this repo (ff0d0ff -> f27145b): 181/181. npm test 196/196.",
       "updated_at": "2026-12-11T20:14:20.724Z"
+    },
+    {
+      "id": "T-083",
+      "title": "Land or retire PR #13 (shared OIDC token broker + required Projects setup)",
+      "priority": "P1",
+      "phase": 5,
+      "source": "open draft PR #13 (codex/factory-broker-installer), evaluated in cycle 63",
+      "status": "blocked",
+      "why": "PR #13 was authored 2026-10-06 and never landed: it adds a Cloudflare OIDC token broker (so the AW never receives the App private key), required Projects setup, a provider profile and a device-auth flow. It conflicts with 60 cycles of later work and landing it changes the installer's public behaviour and needs a Worker deployment.",
+      "acceptance": "The broker step is wired into the shipped install flow (or the broker is retired), the Worker is deployed with an enrolled repository, and the required-Projects/profile/device-auth changes are ported onto main's CLI or explicitly dropped.",
+      "verify": [
+        "npm test",
+        "npm --prefix broker test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "Cycle 63: rebased onto f55e034 in a scratch worktree, resolving 8 conflicted files (14 hunks) by keeping main's CLI/board/README/tests/package metadata and taking the branch's additive pieces (broker/, lib/install.js, lib/profile.js, lib/project-auth.js, lib/broker-step.js + tests). Verified there: npm ci + npm test 212/212 (main alone 196), broker 20/20, init --dry-run exit 0, doctor All good, --version 0.1.92. Pushed as factory/pr13-rebase and opened as draft PR #123; #13 left untouched and open. Blocked on the decision to wire+deploy the broker or retire it.",
+      "updated_at": "2026-12-11T20:26:00.000Z"
     }
   ],
   "last_checks": {
