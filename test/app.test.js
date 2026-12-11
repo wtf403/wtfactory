@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { manifestDir, manifestInstallHint, installUrl } from '../lib/app.js';
+import { manifestDir, manifestInstallHint, installUrl, checkAppSlug } from '../lib/app.js';
 
 test('the App manifest page ships with the package', () => {
   const dir = manifestDir();
@@ -19,6 +19,63 @@ test('manifestInstallHint points at a real file, not a target-repo path', () => 
 
 test('installUrl is the App installation page', () => {
   assert.equal(installUrl('wtfactory'), 'https://github.com/apps/wtfactory/installations/new');
+});
+
+test('the manifest page inlines the manifest so it works from file://', () => {
+  const html = readFileSync(join(manifestDir(), 'create-app.html'), 'utf8');
+  assert.ok(!/fetch\s*\(/.test(html), 'must not fetch(): file:// blocks it');
+  const m = html.match(/<script type="application\/json" id="app-manifest">([\s\S]*?)<\/script>/);
+  assert.ok(m, 'inline manifest script block must exist');
+  assert.deepEqual(JSON.parse(m[1]), JSON.parse(readFileSync(join(manifestDir(), 'app-manifest.json'), 'utf8')));
+});
+
+// The default slug belongs to the maintainer. Opening its install page as
+// another user would install someone else's App, so the slug is checked first.
+function fakeGh(run) {
+  return (args) => run(args);
+}
+
+test('checkAppSlug accepts a slug owned by the authenticated user', () => {
+  const run = fakeGh((args) => {
+    if (args[1] === 'user') return { login: 'alice' };
+    if (args[1] === 'apps/alice-factory') return { owner: { login: 'alice' } };
+    throw new Error('unexpected ' + args.join(' '));
+  });
+  assert.deepEqual(checkAppSlug('alice-factory', run), { ok: true, owner: 'alice', user: 'alice' });
+});
+
+test('checkAppSlug refuses a slug owned by someone else', () => {
+  const run = fakeGh((args) => {
+    if (args[1] === 'user') return { login: 'alice' };
+    return { owner: { login: 'wtf403' } };
+  });
+  const res = checkAppSlug('wtfactory', run);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /belongs to wtf403, not alice/);
+});
+
+test('checkAppSlug explains a missing App slug', () => {
+  const run = fakeGh(() => { throw new Error('HTTP 404: Not Found'); });
+  const res = checkAppSlug('nope', run);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /does not exist/);
+});
+
+test('checkAppSlug refuses when gh is not signed in', () => {
+  const run = fakeGh((args) => {
+    if (args[1] === 'user') throw new Error('not logged in');
+    return { owner: { login: 'alice' } };
+  });
+  const res = checkAppSlug('alice-factory', run);
+  assert.equal(res.ok, false);
+  assert.match(res.error, /gh user/);
+});
+
+test('checkAppSlug rejects an invalid slug without calling gh', () => {
+  let called = false;
+  const res = checkAppSlug("x'; rm -rf /", () => { called = true; });
+  assert.equal(res.ok, false);
+  assert.equal(called, false);
 });
 
 // The App manifest is a security boundary: APP_PRIVATE_KEY is a long-lived repo
