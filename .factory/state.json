@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T17:46:00.000Z",
- "last_task": "T-063",
+ "last_cycle_at": "2026-12-11T17:54:03.850Z",
+ "last_task": "T-064",
  "backlog": [
   {
    "id": "T-001",
@@ -81,7 +81,7 @@
    "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
    "status": "done",
    "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-   "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
+   "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
    "verify": [
     "node --check lib/gh.js",
     "npm test"
@@ -519,7 +519,7 @@
    "title": "Print an end-of-run install summary",
    "priority": "P2",
    "phase": 2,
-   "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
+   "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
    "status": "done",
    "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
    "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
    "title": "Make the release installer dry run real",
    "priority": "P2",
    "phase": 3,
-   "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
+   "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
    "status": "done",
    "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
    "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -994,6 +994,21 @@
    ],
    "notes": "PUT https://registry.npmjs.org/wtfactory -> 404 (npm hides a package the token cannot publish to). The package is owned by wtf403, so the token is the problem: the repo NPM_TOKEN secret and the local ~/.npmrc token both return 401/404. Rotating the npm token (and updating the repo secret) is a human credential decision.",
    "updated_at": "2026-12-11T17:46:00.000Z"
+  },
+  {
+   "id": "T-064",
+   "title": "Document the orchestration state machine and its guards",
+   "priority": "P2",
+   "phase": 4,
+   "source": "docs/research/factory-docs.md (P1-7)",
+   "status": "done",
+   "why": "The state machine lives across two workflows, two scripts and a prompt; there is no single document that says who may move a card and which guard prevents a double run.",
+   "acceptance": "docs/orchestration.md exists with the Status table, the state diagram, the actors and a guard table; docs/README.md indexes it; every relative link resolves (npm test).",
+   "verify": [
+    "npm test"
+   ],
+   "updated_at": "2026-12-11T17:54:03.850Z",
+   "notes": "Wrote docs/orchestration.md from the shipped code (decideClaim, claimState, pickScanItem, planSync, policyReview, both workflows) and indexed it from docs/README.md. npm test 156/156."
   }
  ],
  "last_checks": {
