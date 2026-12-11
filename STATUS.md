@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-12 (cycle 67: T-090 reads every board page, PR #131)
+Last updated: 2026-12-12 (cycle 68: T-091 reads every field value, project and field page, PR #132)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,7 +273,10 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 65 shipped T-089 (#130): the verify gate no longer runs the pull request's own
+Cycle 68 shipped T-091 (#132): every field value of an item, every project of an owner and every
+field of a project is now read across pages (the nested fieldValues cursor by item id in both
+standalone scripts, `followPages` in `lib/board.js`), so a Status past page one can no longer be
+silently dropped. Cycle 65 shipped T-089 (#130): the verify gate no longer runs the pull request's own
 `verifier.mjs`/`board-sync.mjs` (it restores them from the base commit), the direct-invocation
 guards compare resolved paths, and the workflow step is executed as a test against a PR that
 neuters the verifier. Cycle 62 shipped T-082 (the independent verifier: the base test suite now runs against every pull
@@ -2118,3 +2121,33 @@ Acceptance: an item on a later board page is seen by the scan, the admission che
 telemetry and the delivery sync, with a regression test that fails on the single-page read.
 Files: .github/factory/chat-session.mjs, .github/factory/board-sync.mjs,
 test/chat-session.test.js, test/board-sync.test.js
+
+### [T-091] Field values, the project list and the field list were each read once
+Status: DONE (PR #132)
+Source: self-directed audit of fieldValues(first:20), projectsV2(first:50), fields(first:50/100)
+Evidence:
+  $ npm test
+  ℹ tests 218 · pass 218 · fail 0   (exit 0; was 213)
+  $ node --test test/board.test.js     → 16 pass
+  $ node --test test/chat-session.test.js → 33 pass
+  $ node --test test/board-sync.test.js   → 26 pass
+  $ # each new test against a forced one-page read
+  ✖ followPages reads every page …  ✖ createBoard follows every page of the project list …
+  ✖ createBoard follows every page of the field list …
+  ✖ the board read follows every field-value page …
+  ✖ syncBoard reads every field-value page …
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                           → All good (exit 0)
+Fix: the item pages were followed, but each item's `fieldValues(first:20)`, the owner's
+`projectsV2(first:50)` and the project's `fields(first:100)` were still single reads. An item
+carries one field value per field set on it (ten custom fields plus GitHub's built-ins), so
+Status, CI Status or Merge Risk could fall past page one with no warning: the controller
+decided on a missing column and the delivery sync skipped the item. A board on project page
+two could be missed and duplicated, and a field on field page two recreated. Both standalone
+scripts now follow the nested fieldValues cursor by item id (`node(id:)` while
+`hasNextPage`), and `lib/board.js` has `followPages`, used for projectsV2 (with an early
+stop) and fields. A page that claims another page but has no usable cursor ends the walk.
+Acceptance: every field value of an item, every project of an owner and every field of a
+project is read across pages, with a regression test that fails on a single-page read.
+Files: lib/board.js, .github/factory/chat-session.mjs, .github/factory/board-sync.mjs,
+test/board.test.js, test/chat-session.test.js, test/board-sync.test.js, test/helpers/fake-gh.js
