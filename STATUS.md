@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 18: T-031 shipped)
+Last updated: 2026-12-11 (cycle 19: T-032 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -23,8 +23,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   unknown column now posts one needs-info comment and exits non-zero instead of stopping silently.
 - **T-031** (#82) a cancelled prompt aborts the install (`CancelledError` → `Cancelled.`, exit 130)
   instead of storing the literal `Symbol(clack:cancel)` as a secret or id.
+- **T-032** unattended installs: `--yes` never prompts (no browser either), and secrets come from
+  `PI_API_KEY` / `APP_PRIVATE_KEY` / `APP_ID` / `APP_INSTALLATION_ID`; the same env vars are used
+  instead of prompting even without `--yes`.
 - Release tags: v0.1.16 … v0.1.32.
-- Verification per task: `npm test` (65 → 87 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- Verification per task: `npm test` (65 → 90 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -35,7 +38,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 87 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 90 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
@@ -130,12 +133,17 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-No ready task: every backlog item is done or explicitly BLOCKED (T-030 and T-031 shipped this cycle).
-`node scripts/factory-manager.mjs` reports "none ready". Blocked items (recorded in
-`.factory/state.json`, each needs a human/cluster):
+The backlog is exhausted again after T-032. `node scripts/factory-manager.mjs` reports "none ready".
+Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
+- **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
+  workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
+  Making one the source of the other changes what users get, so it needs a product decision.
+Next locally-verifiable candidates: I-18 docs/CLI drift (`doctor --repo` advertised but unsupported,
+`arc --help` missing, README copy-paste smell), the install end-of-run summary, F11 single source for
+the status/phase lists.
 
 ## 6. Task log
 
@@ -634,3 +642,26 @@ and throws `CancelledError` when the answer is a symbol; `isPromptCancel()` docu
 The CLI prints `Cancelled.` and exits 130. Regression test covers normal answers, empty answers and
 the cancel token.
 Files: lib/setup.js, bin/wtfactory.js, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-032] Implement `--yes` for unattended installs
+Status: DONE
+Source: docs/research/installer-flow.md (I-11)
+Evidence:
+  $ npm test
+  ✔ --yes resolves secrets from the environment and never prompts (regression: I-11)
+  ✔ without --yes an env var wins over the prompt and the client id is only asked with a key
+  ✔ installationIdFrom accepts digits only
+  ℹ tests 90 · pass 90 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run --yes
+  (exit 0)
+  $ node bin/wtfactory.js --help | grep -- --yes
+  --yes                 unattended: no prompts (secrets come from PI_API_KEY / APP_PRIVATE_KEY / APP_ID env vars)
+Acceptance: `--yes` is actually read: no prompt blocks an unattended install, and secrets can be passed
+without a TTY.
+Fix: `resolveSecretInputs()` resolves PI_API_KEY / APP_PRIVATE_KEY / APP_ID from the environment (env wins
+over a prompt even without --yes) and never prompts under --yes; `stepApp` under --yes skips both the
+browser opener and the installation-id prompt, reading APP_INSTALLATION_ID instead; `installationIdFrom()`
+is the single digits-only rule. README documents the unattended form. A missing value is skipped with a
+warning naming the env var.
+Files: bin/wtfactory.js, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json

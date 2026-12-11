@@ -35,7 +35,7 @@ init options:
   --no-app              skip opening the App install page
   --force               overwrite an existing arc-scaleset.yaml
   --dry-run             print the plan, change nothing
-  --yes                 skip confirmations where safe
+  --yes                 unattended: no prompts (secrets come from PI_API_KEY / APP_PRIVATE_KEY / APP_ID env vars)
 `);
 }
 
@@ -119,6 +119,7 @@ async function cmdInit() {
   const repo = args[1];
   if (!repo || !repo.includes('/')) { console.error('Usage: npx wtfactory init OWNER/REPO [options]'); process.exit(1); }
   const dry = Boolean(flag('dry-run', false));
+  const yes = Boolean(flag('yes', false));
   const opts = {
     appSlug: flag('app', DEFAULT_APP_SLUG),
     runnerLabel: flag('runner', 'arc-factory'),
@@ -149,7 +150,7 @@ async function cmdInit() {
   }
   const owner = repo.split('/')[0];
 
-  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)) });
+  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)), yes });
   let boardUrl = opts.boardUrl;
   if (!boardUrl) {
     try {
@@ -163,7 +164,7 @@ async function cmdInit() {
   } else s.log.message(`Reusing board: ${boardUrl}`);
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
-  await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
+  await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes });
   const label = await stepRunner({
     org: owner,
     repo,
