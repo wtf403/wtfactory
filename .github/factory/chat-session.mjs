@@ -56,6 +56,20 @@ export function threadName(repo, number, harness) {
 }
 
 /**
+ * A work-item number goes into API paths (`repos/…/issues/<n>/comments`) and
+ * into the dispatch input, so it must be digits only: a value like
+ * `../../other` would redirect the request. Empty stays empty (nothing named).
+ */
+export function itemNumber(value) {
+  const v = String(value ?? '').trim();
+  if (!v) return '';
+  if (!/^\d+$/.test(v)) {
+    throw new Error(`Invalid work item number ${JSON.stringify(value)}: expected digits only`);
+  }
+  return v;
+}
+
+/**
  * Stable identity for one delivery step. Scoped by phase as well as head, so a
  * later phase (InProgress -> Review) is not blocked by an earlier claim, while
  * a second controller for the same phase and head still is.
@@ -485,7 +499,7 @@ function main() {
   const model = env.FACTORY_MODEL || '';
   const repo = env.GITHUB_REPOSITORY || '';
   const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
-  let number = env.FACTORY_NUMBER || env.FACTORY_ISSUE || '';
+  let number = itemNumber(env.FACTORY_NUMBER || env.FACTORY_ISSUE || '');
   let status = env.FACTORY_STATUS || '';
   let headSha = env.FACTORY_HEAD_SHA || '';
   let prUrl = '';
@@ -502,7 +516,7 @@ function main() {
       console.log('scan: no open board item to pick');
       return;
     }
-    number = String(picked.number);
+    number = itemNumber(picked.number);
     status = status || picked.status || '';
     console.log(`scan: picked #${number} (${status || 'no status'})`);
   }

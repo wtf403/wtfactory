@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 29,
-  "last_cycle_at": "2026-12-11T15:40:00.000Z",
-  "last_task": "T-042",
+  "cycle": 30,
+  "last_cycle_at": "2026-12-11T16:10:00.000Z",
+  "last_task": "T-043",
   "backlog": [
     {
       "id": "T-001",
@@ -657,6 +657,22 @@
       ],
       "notes": "steerText() joins parsed steering, capped at 4000 chars with a truncation marker; dispatchArgs adds `-f steer=...` only when non-empty and main() passes the collected steering. Both workflow docs declare the steer input; Step 0 item 4 says it may redirect the work, never the process or standing rules. Lock recompiled (0 warnings). npm test 107/107, dry run exit 0, doctor exit 0.",
       "updated_at": "2026-12-11T15:40:00.000Z"
+    },
+    {
+      "id": "T-043",
+      "title": "Validate the work-item number and stop exporting an unread model key",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/github-layer.md (P1-4), board-layer.md (P2-5 remainder)",
+      "status": "done",
+      "why": "The dispatch input `number` was interpolated straight into `repos/<repo>/issues/<n>/comments` and into `task-<n>` branch names (a value like `12/../x` redirects the request), and factory-session.yml exported OPENAI_API_KEY as AGENT_API_KEY to the controller, which never reads it.",
+      "acceptance": "A dispatched number cannot redirect an API path, and the controller step carries no secret the controller does not read.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "itemNumber() trims and rejects non-digits (empty stays empty), applied to FACTORY_NUMBER/FACTORY_ISSUE and the scanned item number before any API path or dispatch input; AGENT_API_KEY removed from the controller step. Regression tests for both. npm test 109/109, dry run exit 0.",
+      "updated_at": "2026-12-11T16:10:00.000Z"
     }
   ],
   "last_checks": {
