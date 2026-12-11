@@ -93,6 +93,7 @@ async function cmdArc() {
   const org = flag('org');
   const usage = () => console.error(`Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label]
        [--namespace ns] [--runner-group g] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
+       [--force]
 
 Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
   if (flag('help', false)) { usage(); process.exit(0); }
@@ -115,7 +116,7 @@ Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
   const containerMode = flag('container-mode', 'dind');
   let p;
   try {
-    p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, maxRunners, containerMode });
+    p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, maxRunners, containerMode }, { force: Boolean(flag('force', false)) });
   } catch (e) { s.log.error(e.message); process.exit(1); }
   s.log.success(`Wrote ${p} (githubConfigUrl: ${url})`);
   console.log('\n' + helmInstructions(label, { namespace }));

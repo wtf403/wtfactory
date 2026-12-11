@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const bin = fileURLToPath(new URL('../bin/wtfactory.js', import.meta.url));
 
-function run(args) {
-  return spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8' });
+function run(args, opts = {}) {
+  return spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', ...opts });
 }
 
 test('arc --help is a real help path (regression: I-18)', () => {
@@ -14,10 +17,30 @@ test('arc --help is a real help path (regression: I-18)', () => {
   assert.equal(r.status, 0);
   assert.match(r.stderr, /--org ORG/);
   assert.match(r.stderr, /--container-mode/);
+  assert.match(r.stderr, /--force/);
 });
 
 test('arc without --org still fails with usage', () => {
   const r = run(['arc']);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /Usage/);
+});
+
+test('arc --force overwrites a customized scale set (regression: A12)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-arc-cli-'));
+  // --repo keeps githubConfigUrlFor off the network (no `gh api users/...`).
+  const base = ['arc', '--org', 'wtf403', '--repo', 'wtf403/wtfactory', '--runner', 't-runner'];
+  const first = run(base, { cwd: dir });
+  assert.equal(first.status, 0, first.stderr);
+  const file = join(dir, 'arc-scaleset.yaml');
+  writeFileSync(file, 'customized: true\n');
+
+  const refused = run(base, { cwd: dir });
+  assert.notEqual(refused.status, 0);
+  assert.match(`${refused.stdout}${refused.stderr}`, /--force/);
+  assert.equal(readFileSync(file, 'utf8'), 'customized: true\n');
+
+  const forced = run([...base, '--force'], { cwd: dir });
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.match(readFileSync(file, 'utf8'), /runnerScaleSetName: "t-runner"/);
 });
