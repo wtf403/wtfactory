@@ -32,7 +32,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { linkedNumbers, loadPolicyFromRef, mergeRiskFrom, policyReview } from './board-sync.mjs';
+import { linkedNumbers, isDirectInvocation, loadPolicyFromRef, mergeRiskFrom, policyReview } from './board-sync.mjs';
 
 export const VERDICT_MARKER = '<!-- factory-verifier -->';
 
@@ -489,7 +489,7 @@ export function main({
   return { pr, issue, oracle, testDiff, acceptance, policy, verdict: v, artifact };
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+const invokedDirectly = isDirectInvocation(process.argv[1], import.meta.url);
 if (invokedDirectly) {
   try {
     process.exit(main().verdict.pass ? 0 : 1);
