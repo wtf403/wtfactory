@@ -2026,11 +2026,24 @@ dispatches an idle item while another is running.
 Files: .github/factory/chat-session.mjs, test/chat-session.test.js, test/chat-session-main.test.js
 
 ### [T-088] Re-running init after merging the setup PR aborts with a raw git error
-Status: OPEN
+Status: DONE (PR #129, merged)
 Source: self-directed audit of lib/setup.js:397
-Why: once the setup PR is merged, a second `init` finds every file already written, `git commit`
-exits non-zero ("nothing to commit") and the whole install dies, even though the desired state is
-already reached. The partial summary can also print "NOT set" for a secret it just set, and "dry
-run" for a real failed run.
+Evidence:
+  $ npm test
+  ℹ tests 206 · pass 206 · fail 0   (exit 0)
+  $ node --test test/init-e2e.test.js
+  ℹ tests 3 · pass 3 · fail 0   (exit 0)
+  $ node --test test/setup.test.js
+  ℹ tests 47 · pass 47 · fail 0   (exit 0)
+  PR #129: verify pass, Install & Test (18/20/22) pass
+Fix: once the setup PR was merged, a second `init` found every file already written, `git commit`
+exited non-zero ("nothing to commit") and the whole install died, even though the desired state was
+already reached. `stepWorkflows` now checks the staged diff: nothing staged means already installed,
+so it returns `{ installed: true }` without a commit, push or PR and the run continues to the
+label/vars/runner steps. The summary also stops misreporting: a real run with no PR is no longer
+labeled a dry run (`initSummary`), and `stepVarsSecrets` fills the caller's result object as each
+secret is set, so a partial-install summary still reports `OPENAI_API_KEY: set` when a later step
+throws.
 Acceptance: a re-run after the setup PR is merged exits 0 (idempotent), and the partial summary
 reflects what actually succeeded; covered by an end-to-end test with the fake gh.
+Files: lib/setup.js, bin/wtfactory.js, test/init-e2e.test.js, test/setup.test.js
