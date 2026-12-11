@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T17:59:02.145Z",
- "last_task": "T-066",
+ "last_cycle_at": "2026-12-11T18:00:54.463Z",
+ "last_task": "T-067",
  "backlog": [
   {
    "id": "T-001",
@@ -1039,6 +1039,21 @@
    ],
    "updated_at": "2026-12-11T17:59:02.145Z",
    "notes": "cmdArc passes { force: flag(force) } to writeScaleSet and the usage lists --force. test/cli.test.js runs the CLI in a temp dir: refuse, keep the file, then force. npm test 157/157."
+  },
+  {
+   "id": "T-067",
+   "title": "Pin the published file set to what the installer reads",
+   "priority": "P1",
+   "phase": 3,
+   "source": "docs/research/factory-docs.md (D-series drift), T-051 follow-up",
+   "status": "done",
+   "why": "The installer reads files from the package at runtime (the shipped factory files plus the templates), and package.json files is the only thing that puts them in the tarball. A new install file or template without a files entry breaks npx wtfactory init for real users and never fails in this checkout.",
+   "acceptance": "A test asserts every runtime-read file is matched by package.json files and exists; removing a files entry turns it red.",
+   "verify": [
+    "npm test"
+   ],
+   "updated_at": "2026-12-11T18:00:54.463Z",
+   "notes": "test/setup.test.js: required set = FACTORY_INSTALL_FILES froms + the factory/arc/policy templates + the App manifest assets; a small glob matcher handles exact paths and dir/**/*. Proven red by dropping .github/workflows/factory-board-sync.yml from package.json files, green after restore. npm test 157/157."
   }
  ],
  "last_checks": {

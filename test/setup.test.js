@@ -509,3 +509,30 @@ test('the installer ships a default policy file', () => {
   assert.match(body, /max_changed_lines: 1500/);
   assert.match(body, /protected_paths:/);
 });
+
+// Files the installer reads at runtime from the package. A file that is shipped
+// to the target repo but missing from the npm tarball breaks `npx wtfactory init`
+// only for real users, never in this checkout.
+test('every file the installer reads is published in the npm package (regression: P0.1)', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const coveredBy = (pattern, file) => {
+    if (pattern === file) return true;
+    if (pattern.endsWith('/**/*')) return file.startsWith(pattern.slice(0, -'**/*'.length));
+    return false;
+  };
+  const required = [
+    ...FACTORY_INSTALL_FILES.map((f) => f.from),
+    'templates/factory.md',
+    'templates/factory-policy.yml',
+    'templates/arc-scaleset.yaml',
+    'templates/agent-factory/app-manifest.json',
+    'templates/agent-factory/create-app.html',
+  ];
+  for (const f of required) {
+    assert.ok(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').length > 0, `${f} exists`);
+    assert.ok(
+      pkg.files.some((pattern) => coveredBy(pattern, f)),
+      `${f} is read by the installer but not matched by package.json files`,
+    );
+  }
+});
