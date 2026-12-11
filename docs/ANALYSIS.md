@@ -22,6 +22,9 @@ A full ingestion of the [Dark Factory Dev](https://darkfactory.dev) research cor
 
 ## 2. Factory Atlas Audit (All 21 Subsystems vs wtfactory)
 
+Status legend: **Covered** = backed by shipped code (a file path is cited). **Partial** = a template or
+prompt exists, or the code covers only part of the invariant. **Missing** = not present.
+
 | Subsystem | Upstream Confidence | Current Status in `wtfactory` | Analysis & Architectural Gap |
 | :--- | :--- | :--- | :--- |
 | **1. Portfolio, demand & product discovery** | Low | Missing | Upstream: Deciding what is worth building before optimizing production. Currently out of scope for `wtfactory` (handled upstream by humans filing issues). |
@@ -30,10 +33,10 @@ A full ingestion of the [Dark Factory Dev](https://darkfactory.dev) research cor
 | **4. Planning, decomposition & work admission** | Medium | Partial | Board state machine handles admission (`TODO -> Analytics -> InProgress`). **Gap:** No automated triage routing (deciding whether an issue needs code, a spec, or an answer-only). |
 | **5. Model selection, routing & budgets** | Medium | Partial | Supports `PI_MODEL` / `FACTORY_MODEL`. **Gap:** Fixed model per workflow run; no dynamic routing between cheap triage models and reasoning models; no token spend limits. |
 | **6. Context, memory, knowledge & skills** | Medium | Partial | Reads `AGENTS.md` and repository instructions. **Gap:** No persistent cross-session knowledge base or skill evaluation protocol. |
-| **7. Tools & project interfaces** | High | **Covered** | Uses stable GitHub CLI toolsets (`gh-proxy`, Projects V2 GraphQL API). Meets dark factory interface standards. |
-| **8. Execution environments, identity & secrets** | High | **Covered** | Isolated ephemeral execution in Kubernetes via Actions Runner Controller (ARC dind) + GitHub App token isolation. Meets dark factory isolation principles. |
-| **9. Orchestration, state, concurrency & recovery** | High | Partial | Durable state machine in GitHub Projects V2 with deterministic claim keys (`claimKey`). **Gap:** `init` installer does not yet ship `chat-session.mjs` to target repos. |
-| **10. Implementation & transformation** | High | **Covered** | Bounded commits, conventional commit styles, branch naming conventions (`task-<number>`), and single PR delivery contracts. |
+| **7. Tools & project interfaces** | High | **Covered** | Backed by shipped code: `gh-proxy` toolset in `templates/factory.md`, Projects V2 GraphQL in `lib/board.js` and `resolveBoardStatus()` (`chat-session.mjs`). |
+| **8. Execution environments, identity & secrets** | High | Partial | The installer only writes `arc-scaleset.yaml` and prints Helm instructions (`lib/arc.js`); it never provisions a cluster, and the ARC dind runner pod is privileged (see `docs/research/arc-runner.md` A6). App-token isolation is optional: `ignore-if-missing: true` falls back to `GITHUB_TOKEN`. **Gap:** no cluster provisioning, no fail-closed credential gate.
+| **9. Orchestration, state, concurrency & recovery** | High | Partial | Durable state machine in GitHub Projects V2 with deterministic claim keys (`claimKey`), board-driven Status, claim release and a 2h TTL. **Gap:** no board write-back (the controller never moves the card), no telemetry fields populated. |
+| **10. Implementation & transformation** | High | Partial | The AW prompt sets branch/commit conventions and `safe-outputs.create-pull-request.max: 1` bounds delivery, while `chat-session.mjs` names the task branch `task-<number>`. **Gap:** commit style and branch naming are prompt-level, nothing validates them.
 | **11. Verification, evaluation & quality truth** | High | **Critical Gap** | `Test` phase currently re-runs checks in the same harness and checks for green CI. **Gap:** No independent verifier, no hidden test execution, no verification checklist generation. |
 | **12. Security, privacy & supply chain** | Medium | Partial | Scoped `safe-outputs` and strict egress allowlist in `factory.md`. **Gap:** Actions hooks fail open by default if credentials fail; need fail-closed security gates. |
 | **13. Integration, review & change control** | Medium | Partial | Review repair loop is bounded to 3 pushes. **Gap:** Missing automated merge-risk grading (Low/Medium/High) and policy-driven branch approvals. |
@@ -87,9 +90,8 @@ flowchart TD
 ```
 
 ### Phase 1: Controller Parity & Telemetry (P0 - Immediate)
-1. **Ship `chat-session.mjs` in Installer**:
-   - Move `.github/factory/chat-session.mjs` and `factory-session.yml` to `templates/`.
-   - Update `lib/setup.js` so `npx wtfactory init` installs both the agentic workflow and the session controller.
+1. **Ship `chat-session.mjs` in Installer** (DONE: installed by `stepWorkflows` from the package's
+   own `.github/` copies, shipped via `package.json` files):
 2. **Deterministic Board Telemetry**:
    - Update `chat-session.mjs` to write `Attempt`, `Head SHA`, `CI Status`, and estimated `Cost` back to the GitHub Project V2 board via GraphQL mutations.
 

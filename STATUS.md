@@ -431,3 +431,44 @@ workflow; both are shipped in the tarball through package.json `files` (single s
 copy to drift). stepWorkflows writes them, adds them to the setup commit and PR body, and the dry run
 prints each installed file.
 Files: lib/setup.js, package.json, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-013] Reconcile docs with code
+Status: DONE
+Evidence:
+  $ grep -n 'Covered' docs/ANALYSIS.md
+  25:Status legend: **Covered** = backed by shipped code (a file path is cited). ...
+  36:| **7. Tools & project interfaces** | High | **Covered** | Backed by shipped code: `gh-proxy`
+     toolset in `templates/factory.md`, Projects V2 GraphQL in `lib/board.js` and
+     `resolveBoardStatus()` (`chat-session.mjs`). |
+
+  $ node bin/wtfactory.js --help
+  npx wtfactory init OWNER/REPO [options]   full setup: App → board → AW → vars/secrets → runner
+  npx wtfactory board --owner LOGIN          create Projects board only
+  npx wtfactory arc --org ORG [--runner label]  print ARC install + write arc-scaleset.yaml
+  npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth)
+
+  $ npm test
+  ℹ tests 33 · pass 33 · fail 0   (exit 0)
+Acceptance: Each 'Covered' claim is backed by code or downgraded; docs/README.md indexes the research
+reports; README commands match the CLI.
+Fix: added the status legend; #8 (execution environments) and #10 (implementation) downgraded to
+Partial with the real state (installer only writes the scale-set YAML + Helm text; privileged dind;
+ignore-if-missing falls back to GITHUB_TOKEN; conventions are prompt-level); #7 kept Covered with code
+citations; #9 gap updated (controller now shipped, still no board write-back). docs/README.md now
+lists the five research reports and uses relative links instead of absolute file:// paths. README
+command line includes --pi-base.
+Files: docs/ANALYSIS.md, docs/README.md, README.md, STATUS.md, .factory/state.json
+
+### [T-014] Recover the missing factory-docs research report
+Status: DONE
+Evidence:
+  $ ls -la docs/research/
+  -rw-r--r-- 1 wtf403 staff 30585 ... factory-docs.md
+  $ head -6 docs/research/factory-docs.md
+  # Architecture documentation, orchestration state & quality: research report
+  - **Repository:** `/Users/wtf403/repos/wtfactory` (branch `main`, HEAD `748a5f7`, `v0.1.7`)
+Acceptance: docs/research/factory-docs.md exists with real citations, or the gap is explicitly
+documented as not worth recovering.
+Note: the report was present in docs/research/ (438 lines, 30 KB, code-cited and cross-referencing the
+other four reports); docs/README.md now indexes it so it is not lost again.
+Files: docs/README.md, STATUS.md, .factory/state.json

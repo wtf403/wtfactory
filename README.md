@@ -19,7 +19,7 @@ Excalidrop-style: no local server, GitHub is the backend, `gh` CLI does the auth
 ## Commands
 
 ```sh
-npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--board-url URL] [--dry-run]
+npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--board-url URL] [--pi-base URL] [--dry-run]
 npx wtfactory board --owner LOGIN
 npx wtfactory arc --org ORG
 npx wtfactory doctor
