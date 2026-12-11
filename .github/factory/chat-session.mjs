@@ -179,11 +179,34 @@ export function decideClaim({ status, currentKey, heldKey, liveRun, heldAgeMs = 
   return { act: true, reason: `run ${status}` };
 }
 
-/** Which board item a scan should pick, and in what order. */
+/**
+ * Phase preference for a scheduled scan. A delivery moves forward through
+ * these, so an item that already has work in flight is picked before a new one.
+ */
+export const SCAN_PHASES = ['InProgress', 'Test', 'Review', 'Analytics'];
+const PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
+
+/**
+ * The next board item a scheduled scan should work on (null when idle).
+ *
+ * Closed issues and duplicate project items are ignored, and within a phase
+ * Priority (High > Medium > Low) breaks ties, then the oldest issue number.
+ * One item per run: the caller dispatches exactly one session.
+ */
 export function pickScanItem(items) {
-  for (const want of ['InProgress', 'Test', 'Review', 'Analytics']) {
-    const hit = (items || []).find((i) => i && normalizeStatus(i.status) === want);
-    if (hit) return hit;
+  const seen = new Set();
+  const open = (items || []).filter((i) => {
+    if (!i) return false;
+    if (String(i.state || 'OPEN').toUpperCase() === 'CLOSED') return false;
+    if (seen.has(i.number)) return false; // the same issue can be on the board twice
+    seen.add(i.number);
+    return true;
+  });
+  for (const want of SCAN_PHASES) {
+    const hits = open.filter((i) => normalizeStatus(i.status) === want);
+    if (!hits.length) continue;
+    hits.sort((a, b) => ((PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)) || a.number - b.number);
+    return hits[0];
   }
   return null;
 }
@@ -198,9 +221,9 @@ export function parseProjectUrl(url) {
   return { kind: m[1] ? 'organization' : 'user', owner: m[1] || m[2], number: Number(m[3]) };
 }
 
-/** GraphQL document that reads Status for every item of one project. */
+/** GraphQL document that reads Status, Priority and open/closed state for every item of one project. */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){items(first:100){nodes{content{... on Issue{number} ... on PullRequest{number}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}`;
+  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){items(first:100){nodes{content{... on Issue{number state}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}`;
 }
 
 /** Status of one issue from a Projects V2 items payload (null when absent). */
@@ -216,7 +239,7 @@ export function statusFromProjectItems(payload, issue) {
   return null;
 }
 
-/** Every board item as { number, status }, in board order. */
+/** Every board item as { number, status, state, priority }, in board order. */
 export function itemsFromProjectPayload(payload) {
   const conn = payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
   const out = [];
@@ -224,10 +247,14 @@ export function itemsFromProjectPayload(payload) {
     const number = node?.content?.number;
     if (number === undefined || number === null) continue;
     let status = null;
+    let priority = null;
     for (const fv of node.fieldValues?.nodes || []) {
-      if (fv && fv.field && fv.field.name === 'Status' && fv.name) { status = normalizeStatus(fv.name); break; }
+      if (!fv || !fv.field || !fv.name) continue;
+      if (fv.field.name === 'Status') status = normalizeStatus(fv.name);
+      else if (fv.field.name === 'Priority') priority = fv.name;
     }
-    out.push({ number: Number(number), status });
+    const state = node.content.state ? String(node.content.state).toUpperCase() : null;
+    out.push({ number: Number(number), status, state, priority });
   }
   return out;
 }

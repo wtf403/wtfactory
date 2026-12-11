@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 22,
-  "last_cycle_at": "2026-12-11T17:40:00.000Z",
-  "last_task": "T-035",
+  "cycle": 23,
+  "last_cycle_at": "2026-12-11T17:55:00.000Z",
+  "last_task": "T-036",
   "backlog": [
     {
       "id": "T-001",
@@ -545,6 +545,22 @@
       ],
       "notes": "q() now parses the payload and throws 'graphql: <messages>' when errors are present (scope errors still map to NEED_PROJECT_SCOPE); createBoard reads the project's existing fields and only creates missing ones, merging desired single-select options with existing ones before updateProjectV2Field; the reuse path now resumes instead of returning early. npm test 95/95, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T17:40:00.000Z"
+    },
+    {
+      "id": "T-036",
+      "title": "Make scan selection skip closed/duplicate items and honour Priority",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F14)",
+      "status": "done",
+      "why": "pickScanItem took the first item of a phase from board order: it could pick a closed issue or a duplicate project item, ignored Priority, and starved high-priority work behind an arbitrary first hit.",
+      "acceptance": "Scan selection ignores closed issues and duplicate items, and within a phase picks Priority High > Medium > Low, then the oldest issue; unit tests cover it.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "boardStatusQuery now also reads content state and every single-select field (Status + Priority); itemsFromProjectPayload returns { number, status, state, priority }; pickScanItem filters CLOSED (missing state = open) and duplicate numbers, then sorts each phase by priority rank and issue number; SCAN_PHASES is exported. Template and repo workflow prose document the rule; gh aw compile 0 warnings. npm test 96/96, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:55:00.000Z"
     }
   ],
   "last_checks": {

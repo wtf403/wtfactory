@@ -126,7 +126,9 @@ a fresh clone with board access can continue any delivery.
 1. Resolve the work item: from the label event, from `inputs.issue_number`,
    or (scheduled run) by scanning the board for
    `Analytics | InProgress | Test | Review`. Handle at most one item per run,
-   preferring InProgress, then Test, then Review, then Analytics.
+   preferring InProgress, then Test, then Review, then Analytics; skip closed
+   issues and duplicate board items, and within a phase prefer
+   Priority High > Medium > Low, then the oldest issue.
    Nothing actionable -> stop silently.
 2. Claim check: if the item is already being worked (open PR on the same head
    with a live run, or a fresh InProgress claim comment), stop silently.

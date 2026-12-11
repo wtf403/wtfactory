@@ -95,17 +95,35 @@ test('resolveBoardStatus queries the project and honours GraphQL errors', () => 
   assert.match(boardStatusQuery('organization'), /organization\(login:\$owner\)/);
 });
 
-test('itemsFromProjectPayload lists every issue with its Status', () => {
+test('itemsFromProjectPayload lists every issue with its Status, state and Priority', () => {
   const payload = { data: { user: { projectV2: { items: { nodes: [
-    { content: { number: 4 }, fieldValues: { nodes: [{ name: 'Review', field: { name: 'Status' } }] } },
+    { content: { number: 4, state: 'OPEN' }, fieldValues: { nodes: [{ name: 'Review', field: { name: 'Status' } }] } },
+    { content: { number: 9, state: 'CLOSED' }, fieldValues: { nodes: [{ name: 'Completed', field: { name: 'Status' } }] } },
     { content: null, fieldValues: { nodes: [] } },
-    { content: { number: 5 }, fieldValues: { nodes: [{ name: 'NoPriority', field: { name: 'Priority' } }] } },
+    { content: { number: 5, state: 'open' }, fieldValues: { nodes: [{ name: 'NoPriority', field: { name: 'Priority' } }, { name: 'High', field: { name: 'Priority' } }] } },
   ] } } } } };
   assert.deepEqual(itemsFromProjectPayload(payload), [
-    { number: 4, status: 'Review' },
-    { number: 5, status: null },
+    { number: 4, status: 'Review', state: 'OPEN', priority: null },
+    { number: 9, status: 'Completed', state: 'CLOSED', priority: null },
+    { number: 5, status: null, state: 'OPEN', priority: 'High' },
   ]);
   assert.deepEqual(itemsFromProjectPayload({ data: {} }), []);
+});
+
+test('a scheduled scan skips closed and duplicate items and orders a phase by Priority', () => {
+  const items = [
+    { number: 1, status: 'Analytics', state: 'OPEN', priority: 'High' },
+    { number: 2, status: 'Test', state: 'CLOSED', priority: 'High' },
+    { number: 3, status: 'Test', state: 'OPEN', priority: 'Low' },
+    { number: 4, status: 'Test', state: 'OPEN', priority: 'High' },
+    { number: 4, status: 'Test', state: 'OPEN', priority: 'High' },
+    { number: 5, status: 'Test', state: 'OPEN', priority: null },
+  ];
+  assert.equal(pickScanItem(items).number, 4); // High beats Low and none
+  assert.equal(pickScanItem(items.filter((i) => i.number !== 4)).number, 3); // Low beats none
+  assert.equal(pickScanItem([{ number: 7, status: 'InProgress', state: 'CLOSED' }]), null);
+  // Missing state (older payloads) is treated as open.
+  assert.equal(pickScanItem([{ number: 8, status: 'InProgress' }]).number, 8);
 });
 
 test('a scheduled scan picks the highest-priority phase off the board', () => {
@@ -114,7 +132,7 @@ test('a scheduled scan picks the highest-priority phase off the board', () => {
     { content: { number: 2 }, fieldValues: { nodes: [{ name: 'Test', field: { name: 'Status' } }] } },
     { content: { number: 3 }, fieldValues: { nodes: [{ name: 'InProgress', field: { name: 'Status' } }] } },
   ] } } } } });
-  assert.deepEqual(scanTarget({ projectUrl: 'https://github.com/orgs/o/projects/9', run }), { number: 3, status: 'InProgress' });
+  assert.deepEqual(scanTarget({ projectUrl: 'https://github.com/orgs/o/projects/9', run }), { number: 3, status: 'InProgress', state: null, priority: null });
   assert.equal(scanTarget({ projectUrl: 'https://github.com/orgs/o/projects/9', run: () => ({ data: { organization: { projectV2: { items: { nodes: [
     { content: { number: 1 }, fieldValues: { nodes: [{ name: 'TODO', field: { name: 'Status' } }] } },
   ] } } } } }) }), null);
