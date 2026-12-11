@@ -1,6 +1,6 @@
 # factory (installed)
 
-Installed by wtfactory. Eight files matter here:
+Installed by wtfactory. Ten files matter here:
 
     .github/workflows/factory.md                  the agentic workflow (source of truth)
     .github/workflows/factory.lock.yml            compiled; do not edit by hand
@@ -8,6 +8,8 @@ Installed by wtfactory. Eight files matter here:
     .github/workflows/factory-session.yml         dispatches one chat session per work item
     .github/factory/board-sync.mjs                delivery events -> board Status
     .github/workflows/factory-board-sync.yml      runs the board sync on PR/issue/check events
+    .github/factory/verifier.mjs                  independent verification (hidden test oracle)
+    .github/workflows/factory-verify.yml          runs the verifier on every pull request
     .github/factory-policy.yml                   auto-approval boundaries (only written when missing)
     .github/factory/README.md                     this file
 
@@ -86,6 +88,38 @@ A PR outside the boundaries moves to `Review` instead of `Test`, and the reason
 is written to `Blocker Reason`. The installer writes the default only when the
 repo has no policy yet, so a tuned policy is never overwritten. Defaults are
 autonomy-first; tighten them per repository.
+
+## Verification
+
+`verifier.mjs` (run by `factory-verify.yml` on every pull request) is the
+independent Test-phase gate. The agent that wrote a pull request also wrote its
+tests, so a green run in its own harness is a self-report. The verifier builds a
+clean `git worktree` of the pull request head and runs the test suite **as it
+existed on the base commit** against it:
+
+- every file under `test/` is restored from the base commit (helpers included),
+  and test files that only the pull request has are removed;
+- the base `scripts` block of `package.json` is restored, so a pull request
+  cannot pass by weakening the test command;
+- `npm test` runs offline (the checkout's `node_modules` is linked).
+
+It fails the check when the old suite fails, when a test file loses more
+assertions than it gains, or when the repository policy above is violated. Two
+explicit escape hatches are read from the pull request body and recorded in the
+verdict comment: `test-removal: <reason>` excuses test weakening, and
+`oracle-exception: <reason>` excuses an oracle failure caused by a deliberate
+behaviour change that supersedes an old test. It
+also maps the linked issue's acceptance criteria (`AC1`..`ACn` from its
+`Acceptance` checklist) onto the pull request body: each is reported as
+`verified`, `unverified`, `referenced` or `missing`, and a pull request that
+references none of them fails (`FACTORY_VERIFY_ACCEPTANCE_GATE=0` makes that
+advisory). The verdict is one sticky comment, updated in place:
+`<!-- factory-verifier -->`.
+
+`FACTORY_VERIFY_TIMEOUT_MS` caps the oracle run (default 10 minutes). The
+verifier needs `GH_TOKEN` (the workflow's `github.token`) and either a
+`pull_request` event payload or `PR_NUMBER`; the comment needs
+`pull-requests: write`, but the check itself still gates without it.
 
 ## Working
 
