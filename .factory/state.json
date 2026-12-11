@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T17:55:58.689Z",
- "last_task": "T-065",
+ "last_cycle_at": "2026-12-11T17:59:02.145Z",
+ "last_task": "T-066",
  "backlog": [
   {
    "id": "T-001",
@@ -1024,6 +1024,21 @@
    ],
    "updated_at": "2026-12-11T17:55:58.689Z",
    "notes": "Rows 8/9/12/13/17/18 and roadmap Phase 1 item 2 updated against templates/factory.md, chat-session.mjs and board-sync.mjs; stamped 2026-12-11 / v0.1.67. npm test 156/156."
+  },
+  {
+   "id": "T-066",
+   "title": "Honour --force in wtfactory arc",
+   "priority": "P2",
+   "phase": 2,
+   "source": "docs/research/arc-runner.md (A12, P2-12 remainder)",
+   "status": "done",
+   "why": "The help text advertises --force for `wtfactory arc`, but cmdArc never read it, so a customized arc-scaleset.yaml could never be overwritten from the CLI; only `init --force` was wired.",
+   "acceptance": "`arc` without --force refuses to replace a differing scale set (non-zero, message names --force), `arc --force` overwrites it, and a CLI regression test covers both.",
+   "verify": [
+    "npm test"
+   ],
+   "updated_at": "2026-12-11T17:59:02.145Z",
+   "notes": "cmdArc passes { force: flag(force) } to writeScaleSet and the usage lists --force. test/cli.test.js runs the CLI in a temp dir: refuse, keep the file, then force. npm test 157/157."
   }
  ],
  "last_checks": {

@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 51: T-065 ANALYSIS.md reconciled)
+Last updated: 2026-12-11 (cycle 52: T-066 arc --force wired)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -125,6 +125,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   telemetry; `Cost` still unpopulated) and 18 (risk grades are recorded but not PR badges) now match
   `templates/factory.md`, `chat-session.mjs` and `board-sync.mjs`; roadmap Phase 1 item 2 is marked
   PARTIAL with what remains, and the table is stamped with the review date and release.
+- **T-066** `wtfactory arc --force` actually works: the flag was documented but `cmdArc` never read
+  it, so a customized `arc-scaleset.yaml` could not be overwritten from the CLI (only `init --force`
+  was wired). `cmdArc` now passes `{ force }` to `writeScaleSet` and the arc usage lists `--force`;
+  `test/cli.test.js` runs the real CLI in a temp dir and asserts refuse-keep-then-force. `npm test`
+  157/157.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
