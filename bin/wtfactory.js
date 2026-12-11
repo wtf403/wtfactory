@@ -18,11 +18,15 @@ Usage:
   npx wtfactory board --owner LOGIN          create Projects board only
   npx wtfactory arc --org LOGIN [--repo OWNER/REPO] [--runner label]
                                             print ARC install + write arc-scaleset.yaml
-  npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth)
+  npx wtfactory doctor                       check toolchain (gh, gh aw, git, auth, kubectl, helm)
 
 init options:
   --app <slug>          GitHub App slug (default: ${DEFAULT_APP_SLUG})
   --runner <label>      ARC scale-set label (default: arc-factory)
+  --namespace <ns>      ARC runner namespace (default: arc-runners)
+  --runner-group <g>    ARC runner group (default: omit → ARC joins Default)
+  --max-runners <n>     ARC maxRunners (default: 8)
+  --container-mode <m>  dind | kubernetes | kubernetes-novolume (default: dind)
   --board-title <t>     (default: Agent Factory)
   --pi-base <url>       model gateway base URL (no default; or PI_PROVIDER_BASE_URL)
   --insecure-http       allow a plaintext http:// gateway (loopback is always allowed)
@@ -50,12 +54,16 @@ const flag = (n, d) => {
 
 async function doctor() {
   s.intro('wtfactory doctor');
+  const { kubectlOk, helmOk } = await import('../lib/arc.js');
   const rows = [
     ['node', process.version],
     ['gh', have('gh') ? 'ok' : 'MISSING'],
     ['gh auth', ghAuthOk() ? 'ok' : 'run: gh auth login'],
     ['gh aw', ghAwExtOk() ? 'ok' : 'run: gh extension install github/gh-aw'],
     ['git', have('git') ? 'ok' : 'MISSING'],
+    // Only needed for the ARC runner install, which runs on the cluster host.
+    ['kubectl', kubectlOk() ? 'ok' : 'not found (needed for the ARC runner install)'],
+    ['helm', helmOk() ? 'ok' : 'not found (needed for the ARC runner install)'],
   ];
   for (const [k, v] of rows) console.log(`  ${k}: ${v}`);
   const bad = preflight();
@@ -94,9 +102,16 @@ async function cmdArc() {
       run: (owner) => gh(['api', `users/${owner}`, '--jq', '.type'], {}).stdout,
     });
   } catch (e) { s.log.error(e.message); process.exit(1); }
-  const p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label });
+  const namespace = flag('namespace', 'arc-runners');
+  const runnerGroup = flag('runner-group', null);
+  const maxRunners = flag('max-runners', 8);
+  const containerMode = flag('container-mode', 'dind');
+  let p;
+  try {
+    p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, maxRunners, containerMode });
+  } catch (e) { s.log.error(e.message); process.exit(1); }
   s.log.success(`Wrote ${p} (githubConfigUrl: ${url})`);
-  console.log('\n' + helmInstructions(label));
+  console.log('\n' + helmInstructions(label, { namespace }));
   s.outro('Done');
 }
 
@@ -149,7 +164,18 @@ async function cmdInit() {
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, repo, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId, force: Boolean(flag('force', false)) });
+  const label = await stepRunner({
+    org: owner,
+    repo,
+    dry,
+    runnerLabel: opts.runnerLabel,
+    installationId: app.installationId,
+    force: Boolean(flag('force', false)),
+    namespace: flag('namespace', 'arc-runners'),
+    runnerGroup: flag('runner-group', null),
+    maxRunners: flag('max-runners', 8),
+    containerMode: flag('container-mode', 'dind'),
+  });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }

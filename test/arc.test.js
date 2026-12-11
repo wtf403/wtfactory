@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor } from '../lib/arc.js';
+import { renderScaleSet, writeScaleSet, helmInstructions, githubConfigUrlFor, RUNNER_IMAGE_TAG, ARC_CHART_VERSION } from '../lib/arc.js';
 import { renderFactory } from '../lib/setup.js';
 
 const base = { githubConfigUrl: 'https://github.com/o' };
@@ -78,6 +78,46 @@ test('githubConfigUrlFor uses the repo URL and refuses a bare user URL (regressi
   assert.equal(githubConfigUrlFor({ owner: 'acme', run: () => 'Organization' }), 'https://github.com/acme');
   assert.throws(() => githubConfigUrlFor({ owner: 'wtf403', run: () => 'User' }), /--repo wtf403\/REPO/);
   assert.throws(() => githubConfigUrlFor({ owner: 'x', run: () => '' }), /--repo x\/REPO/);
+});
+
+test('runner pod is hardened and the image is pinned (regression: A6/A8)', () => {
+  const yaml = renderScaleSet(base);
+  assert.match(yaml, /^    automountServiceAccountToken: false$/m);
+  assert.match(yaml, new RegExp(`image: ghcr\\.io/actions/actions-runner:${RUNNER_IMAGE_TAG.replaceAll('.', '\\.')}$`, 'm'));
+  assert.doesNotMatch(yaml, /actions-runner:latest/);
+  assert.match(yaml, /^          allowPrivilegeEscalation: false$/m);
+  assert.match(yaml, /^            drop: \["ALL"\]$/m);
+  assert.match(yaml, /^            type: RuntimeDefault$/m);
+  assert.match(yaml, /^            ephemeral-storage: 1Gi$/m);
+  assert.match(yaml, /^          limits:$/m);
+});
+
+test('containerMode and maxRunners render into the scale set (regression: A9/A11)', () => {
+  const yaml = renderScaleSet({ ...base, containerMode: 'kubernetes', maxRunners: 3 });
+  assert.match(yaml, /^  type: kubernetes$/m);
+  assert.match(yaml, /^maxRunners: 3$/m);
+});
+
+test('renderScaleSet rejects invalid container modes, maxRunners and namespaces', () => {
+  assert.throws(() => renderScaleSet({ ...base, containerMode: 'docker' }), /containerMode/);
+  assert.throws(() => renderScaleSet({ ...base, maxRunners: 0 }), /maxRunners/);
+  assert.throws(() => renderScaleSet({ ...base, maxRunners: '8\nx' }), /maxRunners/);
+  assert.throws(() => renderScaleSet({ ...base, namespace: 'ns\nx' }), /namespace/);
+  assert.throws(() => renderScaleSet({ ...base, setName: 'a"b' }), /setName/);
+  assert.throws(() => renderScaleSet({ ...base, runnerGroup: 'g\nx' }), /runnerGroup/);
+});
+
+test('namespace is used by the scale set header and the helm runbook', () => {
+  const ns = 'runners-prod';
+  assert.match(renderScaleSet({ ...base, namespace: ns }), new RegExp(`kubectl create secret generic arc-github-secret -n ${ns}`));
+  assert.match(helmInstructions('r', { namespace: ns }), new RegExp(`kubectl create secret generic arc-github-secret -n ${ns}`));
+  assert.match(helmInstructions('r', { namespace: ns }), new RegExp(`--namespace ${ns} --create-namespace`));
+});
+
+test('helm runbook pins both chart versions (regression: A8)', () => {
+  const out = helmInstructions('r');
+  const versions = out.match(new RegExp(`--version ${ARC_CHART_VERSION.replaceAll('.', '\\.')}`, 'g')) || [];
+  assert.equal(versions.length, 2);
 });
 
 test('writeScaleSet keeps a customized file unless forced (regression: I-6)', (t) => {
