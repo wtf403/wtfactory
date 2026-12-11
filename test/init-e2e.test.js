@@ -1,0 +1,93 @@
+// End-to-end test of the non-dry `wtfactory init` path (FACTORY_GOAL acceptance
+// #2: "the non-dry path is verified as far as is possible without live
+// credentials"). A fake `gh` on PATH answers the installer's API calls and a
+// real bare git repository stands in for the remote, so the whole install runs
+// as one program: preflight -> setup branch/commit/push -> setup PR -> admission
+// label -> vars/secrets -> runner runbook.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, resolve } from 'node:path';
+import { installFakeGh } from './helpers/fake-install-gh.js';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const CLI = join(ROOT, 'bin', 'wtfactory.js');
+const BOARD = 'https://github.com/users/acme/projects/1';
+const GW = 'https://gateway.example.com';
+
+function git(args, cwd) {
+  return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd, encoding: 'utf8' });
+}
+
+// A bare remote with one commit on main, so cloning and pushing behave like GitHub.
+function makeRemote(dir) {
+  const bare = join(dir, 'remote.git');
+  const seed = join(dir, 'seed');
+  execFileSync('git', ['init', '--bare', '-b', 'main', bare], { stdio: 'ignore' });
+  mkdirSync(seed);
+  git(['init', '-b', 'main'], seed);
+  execFileSync('git', ['remote', 'add', 'origin', bare], { cwd: seed });
+  execFileSync('sh', ['-c', 'printf "# demo\\n" > README.md && git add -A && git -c user.name=t -c user.email=t@example.com commit -m init && git push -u origin main'], { cwd: seed, stdio: 'ignore' });
+  return bare;
+}
+
+test('init runs end to end against a fake gh and ships the setup PR', { timeout: 120000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wtfactory-init-'));
+  const remote = makeRemote(dir);
+  const binDir = join(dir, 'bin');
+  mkdirSync(binDir);
+  installFakeGh(binDir);
+  const log = join(dir, 'gh.log');
+  const cwd = join(dir, 'cwd');
+  mkdirSync(cwd);
+
+  const r = spawnSync(process.execPath, [CLI, 'init', 'acme/demo', '--yes', '--no-app',
+    '--board-url', BOARD, '--pi-base', GW], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 110000,
+    env: {
+      ...process.env,
+      PATH: `${binDir}${delimiter}${process.env.PATH}`,
+      FAKE_GH_LOG: log,
+      FAKE_REMOTE: remote,
+      PI_API_KEY: 'sk-test-not-a-real-key',
+      // Keep git from reading the developer's global config.
+      HOME: dir,
+      GIT_CONFIG_NOSYSTEM: '1',
+    },
+  });
+
+  assert.equal(r.status, 0, `init failed:\n${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /Setup PR: https:\/\/github\.com\/acme\/demo\/pull\/1/);
+  // The scale set is shipped in the setup PR, never written into the cwd.
+  assert.equal(existsSync(join(cwd, 'arc-scaleset.yaml')), false);
+
+  // Inspect what the setup branch actually committed.
+  const inspect = join(dir, 'inspect');
+  execFileSync('git', ['clone', '-b', 'factory/setup', remote, inspect], { stdio: 'ignore' });
+  const read = (p) => readFileSync(join(inspect, p), 'utf8');
+  const workflow = read('.github/workflows/factory.md');
+  // The egress allowlist carries the bare gateway host, the board URL is verbatim.
+  assert.ok(workflow.includes('gateway.example.com'), 'gateway host in the egress allowlist');
+  assert.ok(workflow.includes(BOARD), 'board URL in the workflow');
+  assert.match(read('arc-scaleset.yaml'), /githubConfigUrl: "https:\/\/github\.com\/acme\/demo"/);
+  assert.ok(existsSync(join(inspect, '.github/factory/chat-session.mjs')));
+  assert.ok(existsSync(join(inspect, '.github/factory/board-sync.mjs')));
+  assert.ok(existsSync(join(inspect, '.github/factory-policy.yml')));
+  // The compiled action lock is staged with the setup commit (regression: P2-2).
+  assert.ok(existsSync(join(inspect, '.github/workflows/factory.lock.yml')));
+
+  // Every gh call the install depends on was made, with the right values.
+  const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const has = (...prefix) => calls.some((c) => prefix.every((p, i) => c[i] === p));
+  assert.ok(has('pr', 'create', '--repo', 'acme/demo', '--head', 'factory/setup', '--base', 'main'), 'setup PR targets the default branch');
+  assert.ok(calls.some((c) => c[0] === 'variable' && c[1] === 'set' && c[2] === 'PI_PROVIDER_BASE_URL' && c.includes(GW)), 'gateway variable set');
+  assert.ok(calls.some((c) => c[0] === 'variable' && c[1] === 'set' && c[2] === 'PROJECT_URL' && c.includes(BOARD)), 'board variable set');
+  assert.ok(has('secret', 'set', 'OPENAI_API_KEY', '--repo', 'acme/demo'), 'model key stored as a secret');
+  assert.ok(has('label', 'create', 'factory', '--repo', 'acme/demo'), 'admission label created');
+  // No file was left behind in the working directory.
+  assert.deepEqual(readdirSync(cwd), []);
+});

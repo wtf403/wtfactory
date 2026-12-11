@@ -446,11 +446,13 @@ test('the setup commit stages the compiled .github tree, including the action lo
     writeFileSync(join(dir, '.github', 'workflows', 'factory.md'), 'x\n');
     writeFileSync(join(dir, '.github', 'workflows', 'factory.lock.yml'), 'x\n');
     writeFileSync(join(dir, '.github', 'factory', 'chat-session.mjs'), 'x\n');
-    const extra = [{ to: '.github/factory/chat-session.mjs' }];
-    assert.deepEqual(setupCommitPaths(extra), ['-A', '.github', '.github/factory/chat-session.mjs']);
+    writeFileSync(join(dir, 'arc-scaleset.yaml'), 'x\n');
+    // The real caller passes the installed file list as plain paths.
+    const extra = ['.github/factory/chat-session.mjs', 'arc-scaleset.yaml'];
+    assert.deepEqual(setupCommitPaths(extra), ['-A', '.github', 'arc-scaleset.yaml']);
     assert.equal(git('add', ...setupCommitPaths(extra)).status, 0);
     const staged = git('diff', '--cached', '--name-only').stdout;
-    for (const f of ['.github/aw/actions-lock.json', '.github/workflows/factory.md', '.github/workflows/factory.lock.yml', '.github/factory/chat-session.mjs']) {
+    for (const f of ['.github/aw/actions-lock.json', '.github/workflows/factory.md', '.github/workflows/factory.lock.yml', '.github/factory/chat-session.mjs', 'arc-scaleset.yaml']) {
       assert.ok(staged.includes(f), `${f} must be staged`);
     }
   } finally {

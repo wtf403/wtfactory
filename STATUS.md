@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 57: T-077 passes the chat thread name to the dispatched run)
+Last updated: 2026-12-11 (cycle 58: T-078 the non-dry init is verified end to end, and its setup commit is fixed)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -1761,3 +1761,32 @@ includes it, and both docs declare and use the input. The lock was recompiled.
 Files: .github/factory/chat-session.mjs, templates/factory.md, .github/workflows/factory.md,
 .github/workflows/factory.lock.yml, test/chat-session.test.js, test/chat-session-main.test.js,
 STATUS.md, .factory/state.json
+
+### [T-078] Fix the setup commit and verify the whole non-dry init end to end
+Status: DONE
+Source: FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (§4 test gaps)
+Evidence:
+  $ npm test
+  ℹ tests 180 · pass 180 · fail 0   (exit 0)
+
+  $ node --test test/init-e2e.test.js
+  ✔ init runs end to end against a fake gh and ships the setup PR
+
+  $ (proven red: the same test against HEAD's lib/setup.js)
+  ✖ init runs end to end against a fake gh and ships the setup PR
+    AssertionError: init failed: ... ■ git add failed: fatal: pathspec 'undefined' did not match any files
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: A non-dry init runs end to end against a fake gh and a real local remote, and the setup
+branch carries the workflow, the scale set, the controller, the policy and the compiled lock.
+Fix: `stepWorkflows` passed plain path strings to `setupCommitPaths`, which mapped `f.to` →
+`undefined`, so every real `init` died at `git add` after the clone and before any PR. The helper
+now accepts strings (the real caller) or `{ to }` objects, dedupes, and drops paths already covered
+by `-A .github`; the unit test now uses the real caller's shape. New `test/init-e2e.test.js` spawns
+`init --yes --no-app --board-url ... --pi-base ...` with a fake `gh` on PATH and a bare git remote,
+then asserts exit 0, the setup PR URL, the committed files (factory.md with the gateway host and the
+board URL, arc-scaleset.yaml, chat-session/board-sync/factory README, factory-policy.yml, the
+compiled lock), the gh calls (PR against `main`, gateway/board variables, OPENAI_API_KEY secret,
+factory label) and that the working directory stays empty.
+Files: lib/setup.js, test/setup.test.js, test/init-e2e.test.js, test/helpers/fake-install-gh.js, STATUS.md, .factory/state.json

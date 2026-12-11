@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 57,
-  "last_cycle_at": "2026-12-11T19:11:54.000Z",
-  "last_task": "T-077",
+  "cycle": 58,
+  "last_cycle_at": "2026-12-11T19:23:36.847Z",
+  "last_task": "T-078",
   "backlog": [
     {
       "id": "T-001",
@@ -1213,6 +1213,23 @@
       ],
       "notes": "dispatchArgs takes thread and appends -f thread=<name>; main() passes threadName(repo, number, harness). templates/factory.md and .github/workflows/factory.md declare the thread input; the Chat session model and Step 0 item 4 use inputs.thread. Tests assert the dispatch plan carries thread=factory-o-r-7-codex and both docs declare/use the input. npm test 179/179, gh aw compile 1 succeeded 0 warnings, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T19:11:54.000Z"
+    },
+    {
+      "id": "T-078",
+      "title": "Fix the setup commit and verify the whole non-dry init end to end",
+      "priority": "P0",
+      "phase": 3,
+      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (§4 test gaps)",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "stepWorkflows passed plain path strings to setupCommitPaths, which mapped f.to -> undefined, so every real init died at git add after pushing nothing; no test drove the non-dry path, so it stayed hidden.",
+      "acceptance": "A non-dry init runs end to end against a fake gh and a real local remote, and the setup branch carries the workflow, the scale set, the controller, the policy and the compiled lock.",
+      "verify": [
+        "npm test",
+        "node --test test/init-e2e.test.js"
+      ],
+      "updated_at": "2026-12-11T19:23:36.846Z",
+      "notes": "setupCommitPaths now accepts strings (the real caller) or {to} objects, dedupes and drops paths already covered by -A .github; the unit test uses the real shape. New test/init-e2e.test.js drives init --yes --no-app --board-url --pi-base with a fake gh and a bare git remote: asserts exit 0, the setup PR, the committed files, the gh calls (pr create base main, gateway/board variables, OPENAI_API_KEY secret, factory label) and that the cwd stays clean. Proven red against the old setupCommitPaths."
     }
   ],
   "last_checks": {
