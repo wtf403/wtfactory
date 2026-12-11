@@ -30,6 +30,10 @@ if (args[0] === 'repo' && args[1] === 'view') {
 if (args[0] === 'api' && args[1] === 'graphql') {
   if (cfg.graphqlScopesError) fail('error: your token requires one of the following scopes: read:project');
   if (cfg.graphqlFail) fail(cfg.graphqlError || 'graphql boom');
+  if (qarg.includes('projectsV2(')) {
+    out(JSON.stringify(cfg.projectsJson ?? { data: { user: { projectsV2: { nodes: [] } } } }));
+    process.exit(0);
+  }
   if (qarg.includes('user(login')) {
     if (cfg.userFail) fail('Could not resolve to a User');
     out(JSON.stringify({ data: { user: { id: cfg.userId ?? 'U1' } } }));

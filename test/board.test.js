@@ -82,3 +82,30 @@ test('createBoard propagates a failure while creating the project', async (t) =>
 
   await assert.rejects(createBoard({ owner: 'acme' }), /create failed/);
 });
+
+test('createBoard reuses an existing board with the same title instead of duplicating it', async (t) => {
+  const fake = installFakeGh({
+    userId: 'U1',
+    projectsJson: { data: { user: { projectsV2: { nodes: [
+      { id: 'P9', number: 9, url: 'https://github.com/users/acme/projects/9', title: 'Other' },
+      { id: 'P7', number: 7, url: 'https://github.com/users/acme/projects/7', title: 'Agent Factory' },
+    ] } } } },
+  });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme' });
+  assert.deepEqual(proj, { id: 'P7', number: 7, url: 'https://github.com/users/acme/projects/7' });
+  assert.equal(fake.calls().some((c) => c.join(' ').includes('createProjectV2(')), false);
+});
+
+test('createBoard with reuse:false always creates a new board', async (t) => {
+  const fake = installFakeGh({
+    userId: 'U1',
+    projectsJson: { data: { user: { projectsV2: { nodes: [{ id: 'P7', number: 7, url: 'u', title: 'Agent Factory' }] } } } },
+  });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme', reuse: false });
+  assert.equal(proj.id, 'P1');
+  assert.ok(fake.calls().some((c) => c.join(' ').includes('createProjectV2(')));
+});

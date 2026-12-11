@@ -29,6 +29,7 @@ init options:
   --pi-model <name>     Pi model id
   --board-url <url>     reuse existing board, skip creation
   --no-app              skip opening the App install page
+  --force               overwrite an existing arc-scaleset.yaml
   --dry-run             print the plan, change nothing
   --yes                 skip confirmations where safe
 `);
@@ -147,7 +148,7 @@ async function cmdInit() {
 
   await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
   await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry });
-  const label = await stepRunner({ org: owner, repo, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId });
+  const label = await stepRunner({ org: owner, repo, dry, runnerLabel: opts.runnerLabel, installationId: app.installationId, force: Boolean(flag('force', false)) });
 
   s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
 }
