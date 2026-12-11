@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 23,
-  "last_cycle_at": "2026-12-11T17:55:00.000Z",
-  "last_task": "T-036",
+  "cycle": 24,
+  "last_cycle_at": "2026-12-11T18:10:00.000Z",
+  "last_task": "T-037",
   "backlog": [
     {
       "id": "T-001",
@@ -561,6 +561,22 @@
       ],
       "notes": "boardStatusQuery now also reads content state and every single-select field (Status + Priority); itemsFromProjectPayload returns { number, status, state, priority }; pickScanItem filters CLOSED (missing state = open) and duplicate numbers, then sorts each phase by priority rank and issue number; SCAN_PHASES is exported. Template and repo workflow prose document the rule; gh aw compile 0 warnings. npm test 96/96, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T17:55:00.000Z"
+    },
+    {
+      "id": "T-037",
+      "title": "Single-source the Status/phase lists",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F11)",
+      "status": "done",
+      "why": "The Status and phase lists lived in four places (lib/board.js, chat-session.mjs, and the prose of both workflows); adding or renaming a column meant editing all of them, and a miss was silent.",
+      "acceptance": "One canonical module feeds board creation and the rendered template, and a test fails when the standalone controller copy or the prose drifts from it.",
+      "verify": [
+        "npm test",
+        "node --check lib/statuses.js"
+      ],
+      "notes": "New lib/statuses.js (STATUSES, PHASES, STATUS_LIST, PHASE_LIST) is imported by lib/board.js and by renderFactory (templates/factory.md now uses __STATUS_LIST__ / __PHASE_LIST__). chat-session.mjs stays standalone (it ships alone to target repos), guarded by drift tests that compare its constants and both workflow docs against the canonical lists. npm test 98/98, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:10:00.000Z"
     }
   ],
   "last_checks": {
