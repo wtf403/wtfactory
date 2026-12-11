@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 50: T-064 orchestration doc shipped)
+Last updated: 2026-12-11 (cycle 51: T-065 ANALYSIS.md reconciled)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -119,6 +119,12 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   forward-only Status, the policy gate and the fail-closed preflights). It also records the rule that
   reconciles the AW's Step 0 with the controller: the controller owns claims and scanning, the AW
   never scans or claims. Indexed from `docs/README.md`.
+- **T-065** docs truth: six rows of `docs/ANALYSIS.md` still described gaps fixed cycles ago. Rows
+  8 (fail-closed App credentials), 9 (delivery-event Status moves + controller telemetry), 12
+  (fail-closed + the remaining `bash: ["*"]`), 13 (merge-risk grading + policy gating), 17 (populated
+  telemetry; `Cost` still unpopulated) and 18 (risk grades are recorded but not PR badges) now match
+  `templates/factory.md`, `chat-session.mjs` and `board-sync.mjs`; roadmap Phase 1 item 2 is marked
+  PARTIAL with what remains, and the table is stamped with the review date and release.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 

@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T17:54:03.850Z",
- "last_task": "T-064",
+ "last_cycle_at": "2026-12-11T17:55:58.689Z",
+ "last_task": "T-065",
  "backlog": [
   {
    "id": "T-001",
@@ -1009,6 +1009,21 @@
    ],
    "updated_at": "2026-12-11T17:54:03.850Z",
    "notes": "Wrote docs/orchestration.md from the shipped code (decideClaim, claimState, pickScanItem, planSync, policyReview, both workflows) and indexed it from docs/README.md. npm test 156/156."
+  },
+  {
+   "id": "T-065",
+   "title": "Reconcile ANALYSIS.md with shipped code",
+   "priority": "P2",
+   "phase": 4,
+   "source": "docs/research/factory-docs.md (P1-6)",
+   "status": "done",
+   "why": "Six rows of ANALYSIS.md still described gaps that were fixed cycles ago (fail-open App credentials, no board write-back, no telemetry, no merge-risk grading, no policy gating), which makes the goal claim \"docs match code\" false.",
+   "acceptance": "Every row that contradicts shipped code is corrected with citations, the roadmap marks what is done and what remains, the review date is stamped, and npm test stays green.",
+   "verify": [
+    "npm test"
+   ],
+   "updated_at": "2026-12-11T17:55:58.689Z",
+   "notes": "Rows 8/9/12/13/17/18 and roadmap Phase 1 item 2 updated against templates/factory.md, chat-session.mjs and board-sync.mjs; stamped 2026-12-11 / v0.1.67. npm test 156/156."
   }
  ],
  "last_checks": {
