@@ -109,3 +109,44 @@ test('createBoard with reuse:false always creates a new board', async (t) => {
   assert.equal(proj.id, 'P1');
   assert.ok(fake.calls().some((c) => c.join(' ').includes('createProjectV2(')));
 });
+
+test('createBoard surfaces a GraphQL error returned with HTTP 200 instead of a TypeError', async (t) => {
+  // gh exits 0 but the payload carries errors: the old code read
+  // mk.data.createProjectV2.projectV2 and threw "Cannot read properties of undefined".
+  const fake = installFakeGh({ userId: 'U1', createProjectGraphqlError: 'Name has already been taken' });
+  t.after(() => fake.restore());
+
+  await assert.rejects(createBoard({ owner: 'acme' }), (e) => {
+    assert.match(e.message, /graphql: Name has already been taken/);
+    assert.doesNotMatch(e.message, /Cannot read propert/);
+    return true;
+  });
+});
+
+test('createBoard resumes a half-created board: missing fields only, existing options kept', async (t) => {
+  const fake = installFakeGh({
+    userId: 'U1',
+    projectsJson: { data: { user: { projectsV2: { nodes: [{ id: 'P7', number: 7, url: 'u', title: 'Agent Factory' }] } } } },
+    projectFieldsJson: { data: { node: { fields: { nodes: [
+      { id: 'F-Status', name: 'Status', options: [{ name: 'TODO' }, { name: 'Done' }] },
+      { id: 'F-Priority', name: 'Priority' },
+    ] } } } },
+  });
+  t.after(() => fake.restore());
+
+  const proj = await createBoard({ owner: 'acme' });
+  assert.equal(proj.id, 'P7');
+
+  const calls = fake.calls();
+  assert.equal(calls.some((c) => c.join(' ').includes('createProjectV2(')), false);
+  const created = calls.filter((c) => c.join(' ').includes('createProjectV2Field'))
+    .map((c) => c.find((a) => a.startsWith('name=')).slice('name='.length));
+  assert.ok(!created.includes('Status'), 'existing Status field is not duplicated');
+  assert.ok(!created.includes('Priority'), 'existing Priority field is not duplicated');
+  assert.ok(created.includes('Team'), 'missing fields are still created');
+
+  const statusOpts = calls.find((c) => c.includes('--raw-field') && c.join(' ').includes('fid=F-Status'));
+  const names = JSON.parse(statusOpts[statusOpts.indexOf('--raw-field') + 1].slice('opts='.length)).map((o) => o.name);
+  for (const s of STATUSES) assert.ok(names.includes(s), `missing Status option ${s}`);
+  assert.ok(names.includes('Done'), 'existing options with item values are kept');
+});

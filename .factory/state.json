@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 21,
-  "last_cycle_at": "2026-12-11T17:48:00.000Z",
-  "last_task": "T-034",
+  "cycle": 22,
+  "last_cycle_at": "2026-12-11T17:40:00.000Z",
+  "last_task": "T-035",
   "backlog": [
     {
       "id": "T-001",
@@ -529,6 +529,22 @@
       ],
       "notes": "initSummary() builds the checklist (repo, board, setup PR/branch, runner+namespace, secrets set/not set, next steps); cmdInit prints it after the runner step and as 'Partial install' before rethrowing a later failure; stepVarsSecrets returns which secrets it wrote. npm test 93/93, dry run exit 0.",
       "updated_at": "2026-12-11T17:48:00.000Z"
+    },
+    {
+      "id": "T-035",
+      "title": "Make board creation resumable and surface GraphQL errors",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F13)",
+      "status": "done",
+      "why": "createBoard always created every field: a board reused after a failed run got duplicate fields, and a GraphQL error returned with HTTP 200 left data.createProjectV2 undefined and threw a bare TypeError.",
+      "acceptance": "A re-run on a half-created board adds only missing fields (keeping existing options), and a GraphQL error surfaces as a readable error instead of a TypeError.",
+      "verify": [
+        "npm test",
+        "node --check lib/board.js"
+      ],
+      "notes": "q() now parses the payload and throws 'graphql: <messages>' when errors are present (scope errors still map to NEED_PROJECT_SCOPE); createBoard reads the project's existing fields and only creates missing ones, merging desired single-select options with existing ones before updateProjectV2Field; the reuse path now resumes instead of returning early. npm test 95/95, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T17:40:00.000Z"
     }
   ],
   "last_checks": {
