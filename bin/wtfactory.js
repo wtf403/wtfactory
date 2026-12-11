@@ -2,7 +2,7 @@
 // npx wtfactory — install the factory (App + board + AW + runner) into any repo.
 import { createRequire } from 'node:module';
 import * as clack from '@clack/prompts';
-import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner, gatewayPolicy } from '../lib/setup.js';
+import { preflight, stepApp, stepBoard, stepWorkflows, stepVarsSecrets, stepRunner, gatewayPolicy, initSummary } from '../lib/setup.js';
 import { DEFAULT_APP_SLUG } from '../lib/app.js';
 import { gh, ghAwExtOk, ghAuthOk, repoExists, have } from '../lib/gh.js';
 
@@ -168,22 +168,32 @@ async function cmdInit() {
     }
   } else s.log.message(`Reusing board: ${boardUrl}`);
 
-  await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
-  await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes });
-  const label = await stepRunner({
-    org: owner,
-    repo,
-    dry,
-    runnerLabel: opts.runnerLabel,
-    installationId: app.installationId,
-    force: Boolean(flag('force', false)),
-    namespace: flag('namespace', 'arc-runners'),
-    runnerGroup: flag('runner-group', null),
-    maxRunners: flag('max-runners', 8),
-    containerMode: flag('container-mode', 'dind'),
-  });
-
-  s.outro(dry ? 'Dry run complete — nothing changed' : 'Done. Merge the setup PR, add an issue to the board, drag TODO→Analytics.');
+  const namespace = flag('namespace', 'arc-runners');
+  let wf = null;
+  let secrets = {};
+  let label = opts.runnerLabel;
+  try {
+    wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
+    secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes });
+    label = await stepRunner({
+      org: owner,
+      repo,
+      dry,
+      runnerLabel: opts.runnerLabel,
+      installationId: app.installationId,
+      force: Boolean(flag('force', false)),
+      namespace,
+      runnerGroup: flag('runner-group', null),
+      maxRunners: flag('max-runners', 8),
+      containerMode: flag('container-mode', 'dind'),
+    });
+  } catch (e) {
+    // A partial install must still say what succeeded before it failed.
+    s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Partial install');
+    throw e;
+  }
+  s.note(initSummary({ repo, boardUrl, branch: wf?.branch, pr: wf?.pr, runnerLabel: label, namespace, secrets, dry }).join('\n'), 'Summary');
+  s.outro(dry ? 'Dry run complete — nothing changed' : 'Done.');
 }
 
 try {
