@@ -3,8 +3,8 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 11,
-  "last_cycle_at": "2026-12-11T11:31:04.001Z",
+  "cycle": 12,
+  "last_cycle_at": "2026-12-11T11:35:56.990Z",
   "last_task": "T-011",
   "backlog": [
     {
@@ -181,7 +181,9 @@
       "verify": [
         "node --check lib/setup.js",
         "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
-      ]
+      ],
+      "notes": "PARTIAL: added the concurrency guard (job-discriminator) to templates/factory.md, compile-verified with gh aw v0.88.7. Remaining needs a human product decision + a live AW run: (a) ignore-if-missing:false makes the GitHub App mandatory, but the installer allows skipping it; (b) a narrowed bash/egress allowlist cannot be validated locally and under-provisioning silently breaks the agent.",
+      "updated_at": "2026-12-11T11:35:51.931Z"
     },
     {
       "id": "T-012",

@@ -75,6 +75,8 @@ runs-on: __RUNNER_LABEL__
 runner:
   topology: arc-dind
 timeout-minutes: 60
+concurrency:
+  job-discriminator: ${{ github.event.inputs.issue_number || github.run_id }}
 safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
