@@ -2216,3 +2216,44 @@ in practice.
 Files: .github/factory/chat-session.mjs, .github/factory/board-sync.mjs, lib/setup.js,
 test/chat-session.test.js, test/board-sync.test.js, test/chat-session-main.test.js,
 test/setup.test.js
+
+### [T-094] The policy parser silently ignored a flow-style protected_paths list and a malformed stricter value
+Status: DONE (PR #135)
+Source: self-directed audit (`.github/factory/board-sync.mjs` `parsePolicy`)
+Evidence:
+  $ node --test test/board-sync.test.js      # against the old parser
+  ✖ a well-formed flow-style protected_paths list is honoured, never dropped
+    AssertionError: expected [] to deeply equal [ 'lib/auth/', 'database/migrations/' ]
+  ✖ a policy value the parser cannot read fails closed instead of widening the gate
+    AssertionError: The "string" argument must be of type string. Received type undefined
+  ℹ tests 30 · pass 28 · fail 2
+
+  $ node --test test/board-sync.test.js      # after the fix
+  ℹ tests 30 · pass 30 · fail 0
+
+  $ node --input-type=module -e "parsePolicy(...) demo"
+  flow: {"maxMergeRisk":"Low","maxChangedLines":1500,"protectedPaths":["lib/auth/","db/migrations/"]}
+  review: {"required":true,"reasons":["protected path lib/auth/token.js"]}
+  bad: {"maxMergeRisk":"High","maxChangedLines":1500,"protectedPaths":[],
+        "unreadable":"max_changed_lines \"lots\" is not a non-negative integer"}
+
+  $ npm test
+  ℹ tests 225 · pass 225 · fail 0   (exit 0; was 223)
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                            → All good (exit 0)
+Fix: `parsePolicy` treated any non-empty value for `protected_paths` as a section header it could
+not use, so a valid YAML flow list (`protected_paths: [lib/auth/, database/migrations/]`) parsed as
+`[]`; and a recognized setting it could not parse kept the permissive default, so a typo
+(`max_changed_lines: 4OO`) silently widened the gate. The policy file is the only human-review
+boundary the factory has. `flowSequence()` now parses `[a, "b", c]` (quotes stripped, commas inside
+quotes kept, an unbalanced quote returns null so the policy is unreadable instead of partial), and a
+recognized key with an unreadable value (unknown grade, non-integer line budget, scalar
+`protected_paths`, an `auto_approve` flow map, or a recognized key spelled without its colon) sets
+`out.unreadable`, which `policyReview()` already turns into a Review hold naming it in
+`Blocker Reason` (and the verifier into a hard fail). Unknown keys stay ignored and the shipped
+`protected_paths: []` still parses to the dark-factory defaults.
+Acceptance: a flow-style protected_paths list holds the pull request it protects; a policy value the
+parser cannot read fails closed instead of widening the gate; the shipped policy files still parse to
+the defaults — all asserted by the new tests, proven red against the old parser.
+Files: .github/factory/board-sync.mjs, .github/factory/README.md, test/board-sync.test.js,
+STATUS.md, .factory/state.json
