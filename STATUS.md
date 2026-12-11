@@ -1,9 +1,9 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 15: T-024, T-025 shipped)
+Last updated: 2026-12-11 (cycle 16: T-026 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
-## 0. Cycle 13–14 deliveries (all merged to `main`, green CI)
+## 0. Cycle 13–16 deliveries (all merged to `main`, green CI)
 
 - **T-017** (#62) App manifest minimized; **T-018** (#64) template-substitution validation;
   **T-019** (#65) subprocess timeouts; **T-016** (#66) fail-closed AW + session preflight.
@@ -16,35 +16,42 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   overrides the generated file with `<OWNER>` placeholders.
 - **T-024** (#74) idempotent re-runs: setup branch/PR reuse, board reuse by title, scale-set overwrite guard,
   checked git statuses. **T-025** (#75) capability-based preflight (board / dry runs do not need gh-aw).
-- Release tags: v0.1.16 … v0.1.22.
-- Verification per task: `npm test` (65 → 76 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- **T-026** (#77) ARC runner hardened and pinned: no service-account token, dropped capabilities,
+  seccomp/resources; runner image 2.339.0 and charts 0.15.1; namespace/runner-group/max-runners/
+  container-mode wired and validated; doctor reports kubectl/helm.
+- Release tags: v0.1.16 … v0.1.27.
+- Verification per task: `npm test` (65 → 85 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
-  reports are stale and should be re-audited before the next cycle trusts them.
+  reports are stale for those items and are re-audited before a cycle trusts them.
 
 ## 1. Verified project snapshot
 
-- Branch `main`, HEAD `748a5f7` (release v0.1.7). Working tree is dirty: `bin/wtfactory.js` modified;
-  untracked `.factory/`, `.github/workflows/pages.yml`, `FACTORY_GOAL.md`, `STATUS.md`,
-  `ai-software-factory/`, `docs/`, `scripts/`, `storybook/`, `www/`.
+- Branch `main`, HEAD `1d1b634` (post-v0.1.27; a merge to `main` triggers the release workflow).
+  The tracked tree is clean. Untracked local directories (`ai-software-factory/`, `storybook/`,
+  `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
+  and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 25 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 85 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
-  claim acquire/release/TTL and trust, and the ARC scale-set rendering, plus the syntax checks
+  claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
   `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
   vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
-  T-007, T-008, T-009 and T-012 in section 6.
-- `node bin/wtfactory.js --version` prints `0.1.7`, read from `package.json` (`createRequire`), so the CLI
+  T-007, T-008, T-009, T-012 and T-026 in section 6.
+- `node bin/wtfactory.js --version` prints `0.1.27`, read from `package.json` (`createRequire`), so the CLI
   and package version cannot drift again. See the T-002 entry in section 6.
-- `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git).
+- `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git); kubectl/helm are
+  reported as informational rows because they are only needed on the ARC cluster host.
 - `node bin/wtfactory.js init wtf403/wtfactory --dry-run` → exits 0 and prints the full plan. The runner
   section pins `runnerScaleSetName` to the workflow label, omits `runnerGroup` unless explicitly
   requested, and prints the `kubectl create secret arc-github-secret` step (T-007). The shipped AW now
   sets `run-name: factory #<issue>` so the controller's live-run check can match a dispatched run
   (T-008). There is no default model gateway any more: without `--pi-base`/`PI_PROVIDER_BASE_URL` the
   dry run warns and uses a `<model-gateway>` placeholder, while a real run exits 1 (T-010); plaintext
-  http is refused unless it is loopback or `--insecure-http` is passed. The helm `--set githubConfigUrl`
-  still shows a literal `<OWNER>` placeholder (A4).
+  http is refused unless it is loopback or `--insecure-http` is passed. The helm runbook no longer
+  overrides the generated file: `githubConfigUrl`, `runnerScaleSetName`, `containerMode` and
+  `maxRunners` live only in `arc-scaleset.yaml`, both chart installs are pinned to 0.15.1, and the
+  runner image to 2.339.0 (T-023, T-026).
   Note: during the cycle-6 brief a transient GitHub API 504 made this check fail (`Repo not found`);
   re-running it minutes later passed with exit 0.
 
@@ -61,7 +68,7 @@ under `docs/research/`; the fifth ("factory docs") produced nothing.
 | arc runner | `docs/research/arc-runner.md` (420 lines) | finished, useful |
 | factory docs | `docs/research/factory-docs.md` (438 lines) | present; used by cycle 1 (T-001) |
 
-`docs/research/*.md` is untracked and not listed in `docs/README.md`. No commits were made by the chats.
+`docs/research/*.md` is tracked and indexed from `docs/README.md`. No commits were made by the chats.
 
 ## 3. Consolidated P0 findings (deduplicated across reports)
 
@@ -93,7 +100,9 @@ ARC runner:
   instructions now document the exact `kubectl create secret` command (chart does not create it).
 - Workflow label and scale-set name can drift (`init --runner foo` writes `runs-on: foo`, scale set stays `arc-factory`).
   → **FIXED (T-007)**: `runnerScaleSetName` is pinned to `--runner`, the drifting interactive prompt is gone, and a test asserts `runs-on` equals `runnerScaleSetName`.
-- Remaining: helm `--set githubConfigUrl` placeholder `<OWNER>` (A4), privileged dind pod (A6).
+- Remaining: privileged dind sidecar by default (A6; the runner container is hardened, but Docker-in-Docker
+  itself needs privileged and the default container mode stays `dind` because switching needs a live
+  cluster to verify), NetworkPolicy (requires cluster), secrets in the engine environment (A7, design change).
 
 Board layer:
 - Controller now reads the board Status (Projects V2 GraphQL) when no phase hint is given, fails
@@ -117,8 +126,9 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Chosen by the manager: see `node scripts/factory-manager.mjs`. Next top item is **T-011** (P1):
-harden the template workflow (fail-closed, least privilege).
+No ready task: every backlog item is done. `node scripts/factory-manager.mjs` reports "none ready".
+The next work must come from the remaining research P1s that need a live cluster (dind→kubernetes
+default, NetworkPolicy, secret steering) or a new research re-audit.
 
 ## 6. Task log
 
@@ -538,4 +548,33 @@ Decisions (this is the "human decision" the earlier cycle deferred; the factory 
     above), so a shorter list would be security theatre. Containment is egress + safe-outputs.
   - The concurrency guard (job-discriminator) was already shipped in cycle 11.
 Files: templates/factory.md, lib/setup.js, test/setup.test.js, README.md, STATUS.md, .factory/state.json
+
+### [T-026] Harden and pin the ARC runner scale set
+Status: DONE
+Evidence:
+  $ npm test
+  ℹ tests 85 · pass 85 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0; runbook shows --version 0.15.1 on both helm installs and -n arc-runners for the secret)
+
+  $ node bin/wtfactory.js doctor
+    node: v26.7.0 · gh: ok · gh auth: ok · gh aw: ok · git: ok
+    kubectl: not found (needed for the ARC runner install)
+    helm: not found (needed for the ARC runner install)
+  └  All good   (exit 0)
+
+  $ node -e "import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o/r', setName: 'r' })))"
+  automountServiceAccountToken: false
+  image: ghcr.io/actions/actions-runner:2.339.0
+  containerMode: {type: dind} · maxRunners: 8
+Acceptance: The runner pod is not privileged beyond dind, carries no service-account token, has
+resource governance, and the image/charts are reproducible; the CLI exposes the previously dead
+parameters and validates them.
+Sources: docs/research/arc-runner.md A6 (partially: dind sidecar stays privileged by design),
+A8, A9, A10, A11.
+Note: T-016 … T-025 (cycles 13–15) are recorded in `.factory/state.json` and section 0; their full
+task-log entries were not written by those cycles.
+Files: templates/arc-scaleset.yaml, lib/arc.js, lib/setup.js, bin/wtfactory.js, test/arc.test.js,
+README.md, STATUS.md, .factory/state.json
 

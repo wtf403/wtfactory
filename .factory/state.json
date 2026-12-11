@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 15,
-  "last_cycle_at": "2026-12-11T13:41:31.072Z",
-  "last_task": "T-025",
+  "cycle": 16,
+  "last_cycle_at": "2026-12-11T13:52:20.188Z",
+  "last_task": "T-026",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -393,6 +393,23 @@
       "status": "done",
       "updated_at": "2026-12-11T13:41:31.072Z",
       "notes": "Merged in PR #75 (38d2eb2); npm test green (80 tests), init dry run exit 0, doctor green."
+    },
+    {
+      "id": "T-026",
+      "title": "Harden and pin the ARC runner scale set",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/arc-runner.md (A6, A8, A9, A10, A11)",
+      "status": "done",
+      "why": "The shipped runner pod was privileged dind with a service-account token, no resources, a floating latest image and unpinned charts; namespace/runner-group/max-runners/container-mode were dead parameters.",
+      "acceptance": "Rendered scale set sets automountServiceAccountToken false, drops capabilities, sets seccomp/resources, pins the runner image and both charts, and exposes+validates namespace/runner-group/max-runners/container-mode; doctor reports kubectl/helm.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+        "node bin/wtfactory.js doctor"
+      ],
+      "notes": "PR #77 (1d1b634). Runner pod: automountServiceAccountToken false, capabilities drop ALL, allowPrivilegeEscalation false, seccomp RuntimeDefault, cpu/memory/ephemeral-storage requests+limits. Pinned actions-runner 2.339.0 and charts 0.15.1 (GHCR tags verified). --namespace/--runner-group/--max-runners/--container-mode wired through arc and init with validation; doctor reports kubectl/helm. npm test 85/85, dry run exit 0.",
+      "updated_at": "2026-12-11T13:52:20.198Z"
     }
   ],
   "last_checks": {
