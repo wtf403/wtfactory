@@ -32,7 +32,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { linkedNumbers, loadPolicy, mergeRiskFrom, policyReview } from './board-sync.mjs';
+import { linkedNumbers, loadPolicyFromRef, mergeRiskFrom, policyReview } from './board-sync.mjs';
 
 export const VERDICT_MARKER = '<!-- factory-verifier -->';
 
@@ -461,7 +461,9 @@ export function main({
   const acceptance = acceptanceReport(parseAcceptanceCriteria(issue?.body || ''), pr.body);
   const testDiff = testFileDiff(files);
   const policy = policyReview({
-    policy: loadPolicy(repoPath),
+    // From the base commit, never the pull request checkout: a PR editing the
+    // policy must still be judged by the rules it inherited.
+    policy: loadPolicyFromRef(pr.baseSha, { root: repoPath, git }),
     changedLines: pr.additions + pr.deletions,
     files: files.map((f) => f.filename),
     mergeRisk: mergeRiskFrom(pr.body),

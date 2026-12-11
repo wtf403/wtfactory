@@ -28,6 +28,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The policy is read as of the base commit, so the base object must
+          # be in the clone even though the checkout itself is the merge ref.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
