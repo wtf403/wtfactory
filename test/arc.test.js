@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderScaleSet, helmInstructions } from '../lib/arc.js';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderScaleSet, writeScaleSet, helmInstructions } from '../lib/arc.js';
 import { renderFactory } from '../lib/setup.js';
 
 const base = { githubConfigUrl: 'https://github.com/o' };
@@ -28,4 +31,31 @@ test('helmInstructions documents provisioning of githubConfigSecret (regression:
   assert.match(out, /kubectl create secret generic arc-github-secret -n arc-runners/);
   assert.match(out, /github_app_private_key/);
   assert.match(out, /helm install my-runner /);
+});
+
+test('renderScaleSet substitutes the config URL and set name into the YAML', () => {
+  const yaml = renderScaleSet({ githubConfigUrl: 'https://github.com/acme', setName: 'acme-runner' });
+  assert.match(yaml, /^githubConfigUrl: "https:\/\/github\.com\/acme"$/m);
+  assert.match(yaml, /^runnerScaleSetName: "acme-runner"$/m);
+  assert.match(yaml, /^githubConfigSecret: arc-github-secret$/m);
+  assert.match(yaml, /^containerMode:$/m);
+});
+
+test('renderScaleSet refuses to render a required URL as the string "undefined"', () => {
+  // A missing value used to be substituted literally, producing a scale set
+  // that only fails later at helm install time with a confusing error.
+  assert.throws(() => renderScaleSet({}), /githubConfigUrl/);
+  assert.throws(() => renderScaleSet({ githubConfigUrl: '' }), /githubConfigUrl/);
+});
+
+test('writeScaleSet creates the output directory and writes the rendered file', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'arc-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const opts = { githubConfigUrl: 'https://github.com/acme', setName: 'acme-runner' };
+  const outDir = join(dir, 'nested', 'out');
+  const path = writeScaleSet(outDir, opts);
+
+  assert.equal(path, join(outDir, 'arc-scaleset.yaml'));
+  assert.equal(readFileSync(path, 'utf8'), renderScaleSet(opts));
 });
