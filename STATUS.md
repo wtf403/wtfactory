@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 52: T-066 arc --force wired)
+Last updated: 2026-12-11 (cycle 53: T-067 published file set pinned)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -130,6 +130,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   was wired). `cmdArc` now passes `{ force }` to `writeScaleSet` and the arc usage lists `--force`;
   `test/cli.test.js` runs the real CLI in a temp dir and asserts refuse-keep-then-force. `npm test`
   157/157.
+- **T-067** the npm tarball can no longer silently miss a file the installer reads: `test/setup.test.js`
+  derives the required set from `FACTORY_INSTALL_FILES` plus every template the code loads
+  (`factory.md`, `factory-policy.yml`, `arc-scaleset.yaml`, the App manifest assets) and asserts each
+  is matched by `package.json files` and exists on disk. Proven red by removing one `files` entry,
+  green after restoring it. `npm test` 157/157.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
