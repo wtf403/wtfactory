@@ -10,6 +10,7 @@ import {
   DEFAULT_POLICY,
   parsePolicy,
   loadPolicy,
+  loadPolicyFromRef,
   matchesPath,
   policyReview,
   listChangedFiles,
@@ -25,6 +26,10 @@ import {
   syncBoard,
 } from '../.github/factory/board-sync.mjs';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { CI_STATUSES as CI_STATUS_OPTIONS } from '../lib/board.js';
 
 test('normalizeStatus matches board columns case- and space-insensitively', () => {
@@ -115,6 +120,44 @@ test('matchesPath handles directory prefixes, exact files and globs', () => {
   assert.ok(matchesPath('a/b/x.js', 'a/*/x.js'));
   assert.ok(!matchesPath('a/b/c/x.js', 'a/*/x.js'));
   assert.ok(!matchesPath('', 'lib/auth/'));
+});
+
+test('loadPolicyFromRef reads the base commit, never the pull request checkout', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'policy-ref-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'f', GIT_AUTHOR_EMAIL: 'f@e', GIT_COMMITTER_NAME: 'f', GIT_COMMITTER_EMAIL: 'f@e' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env });
+  const write = (rel, content) => {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), content);
+  };
+  git('init', '-q', '-b', 'main');
+  write('.github/factory-policy.yml', 'auto_approve:\n  max_merge_risk: Low\n  max_changed_lines: 10\nprotected_paths:\n  - lib/\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD').trim();
+  // The pull request widens the policy it is judged by.
+  write('.github/factory-policy.yml', 'auto_approve:\n  max_merge_risk: High\n  max_changed_lines: 100000\n');
+  git('commit', '-qam', 'pr');
+
+  const policy = loadPolicyFromRef(base, { root: dir });
+  assert.equal(policy.maxMergeRisk, 'Low');
+  assert.equal(policy.maxChangedLines, 10);
+  assert.deepEqual(policy.protectedPaths, ['lib/']);
+  assert.equal(loadPolicy(dir).maxMergeRisk, 'High', 'the working tree holds the widened policy');
+
+  // No policy at that ref: the defaults, not an error.
+  const bare = mkdtempSync(join(tmpdir(), 'policy-empty-'));
+  t.after(() => rmSync(bare, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: bare });
+  execFileSync('git', ['commit', '-qm', 'init', '--allow-empty'], { cwd: bare, env });
+  assert.deepEqual(loadPolicyFromRef('HEAD', { root: bare }), { ...DEFAULT_POLICY, protectedPaths: [] });
+
+  // A ref that cannot be read fails closed instead of falling back to the checkout.
+  const unreadable = loadPolicyFromRef('deadbeef', { root: dir });
+  assert.match(unreadable.unreadable, /could not be read/);
+  assert.equal(policyReview({ policy: unreadable }).required, true);
+  assert.equal(loadPolicyFromRef('', { root: dir }).maxMergeRisk, 'High', 'no ref means no base: the working tree is the only policy');
 });
 
 test('policyReview flags risk, size, protected paths and an unreadable file list', () => {

@@ -139,6 +139,30 @@ export function loadPolicy(root = '.') {
   return existsSync(path) ? parsePolicy(readFileSync(path, 'utf8')) : { ...DEFAULT_POLICY, protectedPaths: [] };
 }
 
+/** Run git and return stdout, throwing stderr on failure. */
+export function gitText(args, { cwd = '.' } = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${(r.stderr || r.stdout || 'failed').trim().slice(0, 2000)}`);
+  return r.stdout;
+}
+
+/**
+ * Load the policy as of a git ref (the pull request's base commit), so a pull
+ * request can never widen the gate that judges it by editing the policy file.
+ * A file absent at that ref means the defaults; a ref that cannot be read at
+ * all is marked `unreadable` and policyReview fails closed on it.
+ */
+export function loadPolicyFromRef(ref, { root = '.', git = gitText } = {}) {
+  if (!ref) return loadPolicy(root);
+  try {
+    return parsePolicy(git(['show', `${ref}:.github/factory-policy.yml`], { cwd: root }));
+  } catch (e) {
+    const msg = String(e?.message || e);
+    if (/does not exist|exists on disk, but not in/i.test(msg)) return { ...DEFAULT_POLICY, protectedPaths: [] };
+    return { ...DEFAULT_POLICY, protectedPaths: [], unreadable: `the policy at ${String(ref).slice(0, 12)} could not be read: ${msg.slice(0, 200)}` };
+  }
+}
+
 /** Does a changed file match a protected path (exact, directory prefix, or glob)? */
 export function matchesPath(file, pattern) {
   const f = String(file || '').replace(/^\.\//, '');
@@ -164,6 +188,7 @@ export function matchesPath(file, pattern) {
  */
 export function policyReview({ policy = DEFAULT_POLICY, changedLines = 0, files = [], mergeRisk, filesError } = {}) {
   const reasons = [];
+  if (policy.unreadable) reasons.push(policy.unreadable);
   if (mergeRisk && RISK_RANK[mergeRisk] > RISK_RANK[policy.maxMergeRisk]) {
     reasons.push(`merge risk ${mergeRisk} exceeds ${policy.maxMergeRisk}`);
   }
@@ -288,6 +313,7 @@ export function eventInfo(payload = {}, eventName = '') {
     conclusion: run.conclusion || '',
     runEvent: run.event || '',
     prNumber: Number(pr.number || runPr.number) || null,
+    baseSha: pr.base?.sha || '',
     prUrl: pr.html_url || (runPr.url ? String(runPr.url).replace(/\/pulls\/([0-9]+)$/, '/pull/$1') : ''),
     title: pr.title || '',
     body: pr.body || '',
@@ -437,7 +463,9 @@ function main() {
   if (!eventPath) throw new Error('GITHUB_EVENT_PATH is required (run this from a GitHub workflow)');
   const payload = JSON.parse(readFileSync(eventPath, 'utf8'));
   const info = eventInfo(payload, env.GITHUB_EVENT_NAME || '');
-  const policy = loadPolicy('.');
+  // The policy is read as of the base commit: a pull request must not be able
+  // to widen the gate that decides whether it needs a human by editing it.
+  const policy = loadPolicyFromRef(info.baseSha, { root: '.' });
   // The changed file list is only needed when a protected path is configured;
   // if it cannot be read the policy review fails closed instead of guessing.
   if (policy.protectedPaths.length && info.event === 'pull_request' && info.prNumber && env.GITHUB_REPOSITORY) {

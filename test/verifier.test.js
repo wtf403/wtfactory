@@ -312,6 +312,50 @@ test('main: an end-to-end pass over a real PR worktree with injected GitHub', (t
   assert.ok(JSON.parse(posted.opts.input).body.includes(VERDICT_MARKER));
 });
 
+test('main: a PR that widens the policy is still judged by the base policy', (t) => {
+  const repo = fixtureRepo(t);
+  repo.write('.github/factory-policy.yml', 'auto_approve:\n  max_merge_risk: Low\n  max_changed_lines: 3\nprotected_paths:\n  - lib/\n');
+  repo.git('add', '-A');
+  repo.git('commit', '-qm', 'base policy');
+  const base = repo.git('rev-parse', 'HEAD').trim();
+
+  repo.git('checkout', '-q', '-b', 'pr');
+  // Additive code (the oracle passes) plus a policy that would allow itself.
+  repo.write('lib/math.js', 'export const add = (a, b) => a + b;\nexport const sub = (a, b) => a - b;\n');
+  repo.write('.github/factory-policy.yml', 'auto_approve:\n  max_merge_risk: High\n  max_changed_lines: 100000\n');
+  repo.git('commit', '-qam', 'widen the policy');
+
+  const eventPath = join(repo.dir, 'event.json');
+  writeFileSync(eventPath, JSON.stringify({ pull_request: { number: 5, title: 'math', body: 'Merge risk: Low', base: { sha: base }, head: { sha: repo.git('rev-parse', 'HEAD').trim() }, additions: 3, deletions: 1 } }));
+
+  const run = (args) => {
+    const path = args.find((a) => a.startsWith('repos/')) || '';
+    if (args.includes('--slurp')) {
+      if (path.endsWith('/files')) {
+        return [[
+          { filename: 'lib/math.js', status: 'modified', patch: '@@ -1 +1,2 @@\n export const add = (a, b) => a + b;\n+export const sub = (a, b) => a - b;' },
+          { filename: '.github/factory-policy.yml', status: 'modified', patch: '@@ -1,6 +1,3 @@\n-auto_approve:\n-  max_merge_risk: Low\n+auto_approve:\n+  max_merge_risk: High' },
+        ]];
+      }
+      if (path.endsWith('/comments')) return [[]];
+    }
+    if (args.includes('--input')) return { id: 55 };
+    throw new Error(`unexpected gh call: ${args.join(' ')}`);
+  };
+
+  const result = main({
+    env: { GITHUB_REPOSITORY: 'acme/demo', GITHUB_EVENT_PATH: eventPath },
+    run,
+    log: () => {},
+    repoPath: repo.dir,
+  });
+  assert.equal(result.policy.required, true, 'the widened policy in the checkout must not be trusted');
+  assert.match(result.policy.reasons.join('\n'), /protected path lib\/math\.js/);
+  assert.match(result.policy.reasons.join('\n'), /4 changed lines exceeds 3/);
+  assert.equal(result.verdict.pass, false);
+  assert.match(result.verdict.failures.join('\n'), /policy/);
+});
+
 test('the verifier ships as a real file that parses', () => {
   execFileSync(process.execPath, ['--check', new URL('../.github/factory/verifier.mjs', import.meta.url).pathname], { stdio: 'pipe' });
   assert.match(readFileSync(new URL('../.github/factory/verifier.mjs', import.meta.url), 'utf8'), /VERDICT_MARKER/);
