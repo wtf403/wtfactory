@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 31,
-  "last_cycle_at": "2026-12-11T16:35:00.000Z",
-  "last_task": "T-044",
+  "cycle": 32,
+  "last_cycle_at": "2026-12-11T15:40:00.000Z",
+  "last_task": "T-045",
   "backlog": [
     {
       "id": "T-001",
@@ -689,6 +689,22 @@
       ],
       "notes": "repoExists() captures stderr; only not found/404/could not resolve return false, anything else throws 'Could not check <slug>: <gh error>' (handled by the CLI top-level catch). Unused import removed from lib/setup.js; fake gh can script the error text. npm test 110/110.",
       "updated_at": "2026-12-11T16:35:00.000Z"
+    },
+    {
+      "id": "T-045",
+      "title": "Give the board an admission path for labeled open issues",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F5)",
+      "status": "done",
+      "why": "The installer creates the board but nothing ever adds issues to it: a fresh board has zero items, and the only path was a human adding each issue by hand (and a re-add could duplicate items).",
+      "acceptance": "An open issue carrying an admission label reaches the board automatically, an issue already on the board is never re-added, and a failed admission never aborts the scan.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/chat-session.mjs"
+      ],
+      "notes": "chat-session.mjs: planAdmission() (open + labeled + not already on the board, deduped by number), listAdmissionIssues() (one gh issue list per label, ORed), admitArgs()/statusArgs() (gh project item-add then item-edit --field Status --value TODO), admitBoardItems() runs on a scheduled --dispatch scan only, best effort (a failed item is logged and skipped). ADMIT_LABELS = ['factory'], overridable with FACTORY_ADMIT_LABELS. Installer summary, README, .github/factory/README.md and both workflow docs updated. npm test 116/116, node --check ok, init dry run exit 0. Not yet verified against a live Projects V2 board.",
+      "updated_at": "2026-12-11T15:40:00.000Z"
     }
   ],
   "last_checks": {

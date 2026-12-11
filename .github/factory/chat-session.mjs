@@ -323,6 +323,94 @@ export function scanTarget({ projectUrl, run = ghJson }) {
 }
 
 /**
+ * Labels that put an open issue on the board. `factory` is created once per repo
+ * (`gh label create factory`); FACTORY_ADMIT_LABELS overrides it (comma-separated).
+ */
+export const ADMIT_LABELS = ['factory'];
+
+export function admitLabels(env = {}) {
+  const raw = String(env.FACTORY_ADMIT_LABELS ?? '').trim();
+  if (!raw) return ADMIT_LABELS;
+  const labels = raw.split(',').map((l) => l.trim().toLowerCase()).filter(Boolean);
+  return labels.length ? labels : ADMIT_LABELS;
+}
+
+/**
+ * Admission: an open issue that carries an admission label and has no project
+ * item yet is added to the board, so the board is a complete queue instead of
+ * something a human has to populate by hand (F5). Issues already on the board
+ * are never re-added (that is how duplicate items appear), and a closed issue
+ * is ignored even when it is still labeled. Returns [{ number, url }].
+ */
+export function planAdmission({ issues = [], board = [], labels = ADMIT_LABELS } = {}) {
+  const onBoard = new Set(board.map((i) => Number(i && i.number !== undefined ? i.number : i)));
+  const wanted = new Set(labels.map((l) => String(l).toLowerCase()));
+  const seen = new Set();
+  const admit = [];
+  for (const issue of issues) {
+    const number = Number(issue && issue.number);
+    if (!Number.isInteger(number) || onBoard.has(number) || seen.has(number)) continue;
+    if (issue.state && String(issue.state).toUpperCase() !== 'OPEN') continue;
+    const names = (issue.labels || []).map((l) => String(l && l.name !== undefined ? l.name : l).toLowerCase());
+    if (!names.some((n) => wanted.has(n))) continue;
+    seen.add(number);
+    admit.push({ number, url: issue.url || '' });
+  }
+  return admit.sort((a, b) => a.number - b.number);
+}
+
+/** Open issues carrying any admission label (one gh call per label, ORed and deduped). */
+export function listAdmissionIssues({ repo, labels = ADMIT_LABELS, run = ghJson }) {
+  if (!repo) throw new Error('GITHUB_REPOSITORY is required to admit issues');
+  const byNumber = new Map();
+  for (const label of labels) {
+    const batch = run(['issue', 'list', '--repo', repo, '--label', label, '--state', 'open', '--limit', '200', '--json', 'number,url,state,labels']) || [];
+    for (const issue of batch) byNumber.set(Number(issue.number), issue);
+  }
+  return [...byNumber.values()];
+}
+
+/** `gh project item-add` for one issue. */
+export function admitArgs({ owner, projectNumber, url }) {
+  if (!owner || !projectNumber || !url) throw new Error('admitArgs: owner, projectNumber and url are required');
+  return ['project', 'item-add', String(projectNumber), '--owner', owner, '--url', url, '--format', 'json'];
+}
+
+/** `gh project item-edit` that puts a just-admitted item in TODO. */
+export function statusArgs({ owner, projectNumber, url, status = 'TODO' }) {
+  if (!owner || !projectNumber || !url) throw new Error('statusArgs: owner, projectNumber and url are required');
+  return ['project', 'item-edit', String(projectNumber), '--owner', owner, '--url', url, '--field', 'Status', '--value', status];
+}
+
+/**
+ * Add every labeled open issue that is not on the board yet, as TODO. Best
+ * effort: one failed item is logged and skipped, it never aborts the scan.
+ * Returns the admitted issue numbers.
+ */
+export function admitBoardItems({ repo, projectUrl, labels = ADMIT_LABELS, run = ghJson, log = (m) => console.error(m) }) {
+  const coords = parseProjectUrl(projectUrl);
+  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+  const board = readBoard({ projectUrl, run });
+  const pending = planAdmission({ issues: listAdmissionIssues({ repo, labels, run }), board, labels });
+  const admitted = [];
+  for (const item of pending) {
+    if (!item.url) continue;
+    try {
+      run(admitArgs({ owner: coords.owner, projectNumber: coords.number, url: item.url }));
+      try {
+        run(statusArgs({ owner: coords.owner, projectNumber: coords.number, url: item.url }));
+      } catch (e) {
+        log(`admitted #${item.number} but could not set Status TODO: ${e.message}`);
+      }
+      admitted.push(item.number);
+    } catch (e) {
+      log(`admission failed for #${item.number}: ${e.message}`);
+    }
+  }
+  return admitted;
+}
+
+/**
  * Telemetry to write for one dispatch. Attempt always increments. PR and Head
  * SHA are written when known. A failure records the Blocker Reason; a success
  * clears it. CI Status is owned by the workflow that runs the checks and Cost is
@@ -511,6 +599,16 @@ function main() {
   // Scheduled scan: no item was named, so pick the next one off the board.
   if (!number && has('--scan')) {
     if (!projectUrl) throw new Error('--scan needs PROJECT_URL (the Projects V2 board URL)');
+    // Admission is a board write, so only a real dispatch run does it, and it
+    // never blocks the scan: a failed admission is reported and the scan goes on.
+    if (has('--dispatch')) {
+      try {
+        const admitted = admitBoardItems({ repo, projectUrl, labels: admitLabels(env), run: ghJson });
+        if (admitted.length) console.log(`admitted to the board: ${admitted.map((n) => '#' + n).join(', ')}`);
+      } catch (e) {
+        console.error(`admission skipped: ${e.message}`);
+      }
+    }
     const picked = scanTarget({ projectUrl, run: ghJson });
     if (!picked) {
       console.log('scan: no open board item to pick');

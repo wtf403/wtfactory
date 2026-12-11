@@ -33,6 +33,13 @@ import {
   itemNumber,
   STATUSES as SESSION_STATUSES,
   PHASES as SESSION_PHASES,
+  ADMIT_LABELS,
+  admitLabels,
+  planAdmission,
+  listAdmissionIssues,
+  admitArgs,
+  statusArgs,
+  admitBoardItems,
 } from '../.github/factory/chat-session.mjs';
 
 const KEY = claimKey({ repo: 'o/r', number: 7, headSha: 'abc', harness: 'codex', phase: 'InProgress' });
@@ -392,4 +399,91 @@ test('writeTelemetry updates known fields only and never throws', () => {
   const logs = [];
   assert.deepEqual(writeTelemetry({ projectUrl: 'https://github.com/users/me/projects/2', issue: 7, run: () => { throw new Error('boom'); }, log: (m) => logs.push(m) }), []);
   assert.match(logs[0], /telemetry: boom/);
+});
+
+test('admitLabels defaults to factory and reads FACTORY_ADMIT_LABELS', () => {
+  assert.deepEqual(ADMIT_LABELS, ['factory']);
+  assert.deepEqual(admitLabels({}), ['factory']);
+  assert.deepEqual(admitLabels({ FACTORY_ADMIT_LABELS: ' Ready, implement ' }), ['ready', 'implement']);
+  assert.deepEqual(admitLabels({ FACTORY_ADMIT_LABELS: ' , ' }), ['factory']);
+});
+
+test('planAdmission admits only labeled open issues that are not on the board yet (regression: F5)', () => {
+  const issues = [
+    { number: 7, url: 'u7', state: 'OPEN', labels: [{ name: 'factory' }] },      // already on the board
+    { number: 8, url: 'u8', state: 'OPEN', labels: [{ name: 'Factory' }] },      // label match is case-insensitive
+    { number: 9, url: 'u9', state: 'CLOSED', labels: [{ name: 'factory' }] },    // closed
+    { number: 10, url: 'u10', state: 'OPEN', labels: [{ name: 'bug' }] },        // not a factory issue
+    { number: 11, url: 'u11', state: 'OPEN', labels: [{ name: 'factory' }] },    // duplicate of the next
+    { number: 11, url: 'u11', state: 'OPEN', labels: [{ name: 'factory' }] },
+  ];
+  const board = [{ number: 7, status: 'TODO' }];
+  assert.deepEqual(planAdmission({ issues, board }), [
+    { number: 8, url: 'u8' },
+    { number: 11, url: 'u11' },
+  ]);
+  // A closed issue with no state field in an older payload is still admitted.
+  assert.deepEqual(planAdmission({ issues: [{ number: 12, url: 'u12', labels: ['factory'] }] }), [{ number: 12, url: 'u12' }]);
+});
+
+test('listAdmissionIssues ORs the labels and dedupes by issue number', () => {
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    const label = args[args.indexOf('--label') + 1];
+    if (label === 'factory') return [{ number: 1, url: 'u1' }, { number: 2, url: 'u2' }];
+    if (label === 'ready') return [{ number: 2, url: 'u2' }, { number: 3, url: 'u3' }];
+    return [];
+  };
+  assert.deepEqual(listAdmissionIssues({ repo: 'o/r', labels: ['factory', 'ready'], run }).map((i) => i.number), [1, 2, 3]);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].includes('--state') && calls[0].includes('open'));
+  assert.throws(() => listAdmissionIssues({ repo: '', run }), /GITHUB_REPOSITORY/);
+});
+
+test('admitBoardItems adds each missing issue to the board as TODO (regression: F5)', () => {
+  const board = { data: { organization: { projectV2: {
+    id: 'P1',
+    fields: { nodes: [{ id: 'FS', name: 'Status' }] },
+    items: { nodes: [{ id: 'I7', content: { number: 7, state: 'OPEN' }, fieldValues: { nodes: [{ name: 'TODO', field: { name: 'Status' } }] } }] },
+  } } } };
+  const issues = [
+    { number: 7, url: 'https://github.com/o/r/issues/7', state: 'OPEN', labels: [{ name: 'factory' }] },
+    { number: 8, url: 'https://github.com/o/r/issues/8', state: 'OPEN', labels: [{ name: 'factory' }] },
+  ];
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    if (args[0] === 'api') return board;
+    if (args[0] === 'issue') return issues;
+    return {};
+  };
+  assert.deepEqual(admitBoardItems({ repo: 'o/r', projectUrl: 'https://github.com/orgs/o/projects/3', run, log: () => {} }), [8]);
+  assert.deepEqual(calls.find((c) => c[1] === 'item-add'), [
+    'project', 'item-add', '3', '--owner', 'o', '--url', 'https://github.com/o/r/issues/8', '--format', 'json',
+  ]);
+  assert.deepEqual(calls.find((c) => c[1] === 'item-edit').slice(-4), ['--field', 'Status', '--value', 'TODO']);
+  assert.throws(() => admitBoardItems({ repo: 'o/r', projectUrl: 'nope', run }), /invalid project URL/);
+});
+
+test('admission is best effort: one failed item is logged, the rest continue', () => {
+  const board = { data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: { nodes: [] } } } } };
+  const issues = [
+    { number: 1, url: 'u1', state: 'OPEN', labels: [{ name: 'factory' }] },
+    { number: 2, url: 'u2', state: 'OPEN', labels: [{ name: 'factory' }] },
+  ];
+  const logs = [];
+  const run = (args) => {
+    if (args[0] === 'api') return board;
+    if (args[0] === 'issue') return issues;
+    if (args.includes('u1')) throw new Error('boom');
+    return {};
+  };
+  assert.deepEqual(admitBoardItems({ repo: 'o/r', projectUrl: 'https://github.com/orgs/o/projects/3', run, log: (m) => logs.push(m) }), [2]);
+  assert.match(logs[0], /admission failed for #1: boom/);
+});
+
+test('admitArgs and statusArgs refuse an incomplete target', () => {
+  assert.throws(() => admitArgs({ owner: 'o', projectNumber: 3 }), /url are required/);
+  assert.throws(() => statusArgs({ owner: '', projectNumber: 3, url: 'u' }), /owner/);
 });

@@ -150,7 +150,9 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-044. `node scripts/factory-manager.mjs` reports "none ready".
+A fresh audit of the research reports produced T-045 (board admission, F5), which is now DONE: the
+remaining P1s need a live environment or a product decision, so the next tasks again come from the
+audit list below. `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -158,8 +160,11 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-- **F5/F6** board admission and delivery-event transitions need a live Projects V2 board to verify.
-No locally-verifiable research item is left; the next tasks must come from a fresh audit.
+- **F6** delivery-event Status transitions: the sync logic can be written and unit-tested locally,
+  but the board writes can only be verified on a live Projects V2 board.
+Still locally verifiable from the audit: **P2-2** the setup PR does not commit
+`.github/aw/actions-lock.json` that `gh aw compile` writes, **D16** no docs link/count validation,
+**P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships standalone).
 
 ## 6. Task log
 
@@ -988,3 +993,28 @@ resolve` return false, anything else throws `Could not check <slug>: <gh error>`
 CLI's top-level handler). The unused import in `lib/setup.js` is gone and the fake gh can script
 the error text.
 Files: lib/gh.js, lib/setup.js, test/gh.test.js, test/helpers/fake-gh.js, STATUS.md, .factory/state.json
+
+### [T-045] Give the board an admission path for labeled open issues
+Status: DONE
+Source: docs/research/board-layer.md (F5)
+Evidence:
+  $ npm test
+  ℹ tests 116 · pass 116 · fail 0   (exit 0)
+
+  $ node --check .github/factory/chat-session.mjs
+  (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  (exit 0)
+Acceptance: An open issue carrying an admission label reaches the board automatically, an issue
+already on the board is never re-added, and a failed admission never aborts the scan.
+Fix: `chat-session.mjs` gained `planAdmission()` (open, labeled, not already on the board,
+deduped by number), `listAdmissionIssues()` (one `gh issue list` per label, ORed),
+`admitArgs()`/`statusArgs()` (`gh project item-add` then `item-edit --field Status --value TODO`)
+and `admitBoardItems()`, which runs only on a scheduled `--dispatch` scan and is best effort: a
+failed item is logged and skipped. The label is `factory` (`ADMIT_LABELS`), overridable with
+`FACTORY_ADMIT_LABELS`. The installer summary, README, `.github/factory/README.md` and both
+workflow docs describe the rule. Not yet verified against a live Projects V2 board.
+Files: .github/factory/chat-session.mjs, test/chat-session.test.js, templates/factory.md,
+.github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
+README.md, lib/setup.js, STATUS.md, .factory/state.json
