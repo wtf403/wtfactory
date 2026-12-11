@@ -9,10 +9,12 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { installFakeGh } from './helpers/fake-install-gh.js';
 
-const ROOT = resolve(import.meta.dirname, '..');
+// Node 18 has no import.meta.dirname; resolve from the module URL.
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = join(ROOT, 'bin', 'wtfactory.js');
 const BOARD = 'https://github.com/users/acme/projects/1';
 const GW = 'https://gateway.example.com';
