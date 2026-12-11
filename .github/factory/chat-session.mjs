@@ -321,7 +321,8 @@ function main() {
   const model = env.FACTORY_MODEL || '';
   const repo = env.GITHUB_REPOSITORY || '';
   const number = env.FACTORY_NUMBER || env.FACTORY_ISSUE || '';
-  const status = env.FACTORY_STATUS || '';
+  // Reassigned below from the board when no phase hint was passed.
+  let status = env.FACTORY_STATUS || '';
   let headSha = env.FACTORY_HEAD_SHA || '';
   const thread = threadName(repo, number, harness);
   const key = claimKey({ repo, number, headSha, harness, phase: status });

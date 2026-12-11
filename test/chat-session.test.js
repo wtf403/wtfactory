@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CLAIM_TTL_MS,
   claimKey,
@@ -156,3 +161,34 @@ test('only trusted authors may steer or claim (regression: board-layer authoriza
   assert.equal(claimState(kept, KEY).held, false);
 });
 
+
+test('a board-driven run resolves Status without crashing (regression: const status)', () => {
+  // No FACTORY_STATUS phase hint: main() must reassign status from the board.
+  const dir = mkdtempSync(join(tmpdir(), 'factory-fake-gh-'));
+  try {
+    const fakeGh = join(dir, 'gh');
+    writeFileSync(fakeGh, `#!/usr/bin/env bash
+case "$*" in
+  "api graphql"*)
+    echo '{"data":{"organization":{"projectV2":{"items":{"nodes":[{"content":{"number":7},"fieldValues":{"nodes":[{"name":"InProgress","field":{"name":"Status"}}]}}]}}}}}'
+    ;;
+  "api repos/o/r/issues/7/comments"*) echo '[]' ;;
+  "pr list"*) echo '[]' ;;
+  "run list"*) echo '[]' ;;
+  *) echo "fake gh: unhandled: $*" >&2; exit 1 ;;
+esac
+`);
+    chmodSync(fakeGh, 0o755);
+    const script = fileURLToPath(new URL('../.github/factory/chat-session.mjs', import.meta.url));
+    const env = { ...process.env, GITHUB_REPOSITORY: 'o/r', FACTORY_NUMBER: '7', PROJECT_URL: 'https://github.com/orgs/o/projects/1' };
+    delete env.FACTORY_STATUS;
+    env.PATH = `${dir}:${env.PATH}`;
+    const r = spawnSync(process.execPath, [script], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /Assignment to constant variable/);
+    assert.match(r.stdout, /"act": true/);
+    assert.match(r.stdout, /"reason": "run InProgress"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
