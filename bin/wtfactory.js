@@ -67,7 +67,7 @@ async function cmdBoard() {
   const owner = flag('owner');
   if (!owner) { console.error('Usage: npx wtfactory board --owner LOGIN'); process.exit(1); }
   s.intro('wtfactory board');
-  const missing = preflight();
+  const missing = preflight({ aw: false });
   if (missing.length) { s.log.error(`Missing: ${missing.join(', ')}`); process.exit(1); }
   try {
     const proj = await stepBoard({ owner, title: flag('board-title', 'Agent Factory'), dry: flag('dry-run', false) });
@@ -124,7 +124,8 @@ async function cmdInit() {
   // Dry runs render the plan only; keep a visible placeholder instead of failing
   // (and never render a gateway the policy just refused).
   opts.piBase = gw.error ? '<model-gateway>' : gw.base;
-  const missing = preflight();
+  // A dry run never compiles the workflow, so it does not need gh-aw.
+  const missing = preflight({ aw: !dry });
   if (missing.length) { s.log.error(`Missing: ${missing.join(', ')}`); process.exit(1); }
   if (!repoExists(repo)) {
     s.log.error(`Repo not found: ${repo}`);
