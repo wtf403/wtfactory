@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 44,
-  "last_cycle_at": "2026-12-11T20:45:00.000Z",
-  "last_task": "T-057",
+  "cycle": 45,
+  "last_cycle_at": "2026-12-11T21:05:00.000Z",
+  "last_task": "T-058",
   "backlog": [
     {
       "id": "T-001",
@@ -893,6 +893,23 @@
       ],
       "notes": "Step 0 item 2 now says the controller owns claims: stop on a live run or a held claim for the same head/harness/phase, 2h expiry, release on failed dispatch. Updated identically in templates/factory.md and .github/workflows/factory.md (the F10 drift test enforces that). Lock recompiled, 0 warnings. npm test 146/146.",
       "updated_at": "2026-12-11T20:45:00.000Z"
+    },
+    {
+      "id": "T-058",
+      "title": "Write CI Status back as the board's single-select option",
+      "priority": "P1",
+      "phase": 5,
+      "source": "backlog audit (docs/ANALYSIS.md roadmap Phase 1 telemetry; board-layer F12 follow-up)",
+      "status": "done",
+      "why": "board-sync.mjs wrote CI Status with a text mutation and passing/failing values, but the field is a single select with pending/passed/failed/timed_out options, so Projects V2 rejected every CI Status write and the board never recorded check outcomes.",
+      "acceptance": "The CI Status write uses the field's real type and an option that exists on the board.",
+      "verify": [
+        "npm test",
+        "node --check .github/factory/board-sync.mjs",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "ciStatus() now returns passed/failed; syncBoard writes Status and CI Status via singleSelectArgs with the option id; CI_STATUSES exported from lib/board.js and cross-checked in the sync tests. npm test 146/146.",
+      "updated_at": "2026-12-11T21:05:00.000Z"
     }
   ],
   "last_checks": {

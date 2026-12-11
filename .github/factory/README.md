@@ -55,7 +55,8 @@ fails the dispatch.
 `board-sync.mjs` (run by `factory-board-sync.yml` on pull request, issue and
 check-run events) moves the card forward on delivery: PR opened/updated -> `Test`,
 ready for review -> `Review`, merged or issue closed -> `Completed`, and a failed
-or passing PR check writes `CI Status`. It never moves a card backward, never
+or passing PR check writes `CI Status` (`failed` / `passed`, the board field's
+own options). It never moves a card backward, never
 overwrites an item labeled `blocked` or parked in `Analytics`, and leaves an
 unknown Status alone. `Cost` is free-form text for a human or the harness to
 fill in.

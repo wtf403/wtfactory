@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBoard, STATUSES } from '../lib/board.js';
+import { createBoard, STATUSES, CI_STATUSES } from '../lib/board.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
 const FIELD_NAMES = ['Attempt', 'Blocker Reason', 'CI Status', 'Cost', 'Head SHA', 'PR', 'Priority', 'Status', 'Team'];
@@ -41,7 +41,7 @@ test('createBoard seeds single-select options from the exported STATUSES list', 
   assert.deepEqual(optsFor('Status'), STATUSES);
   assert.deepEqual(optsFor('Priority'), ['Low', 'Medium', 'High']);
   assert.deepEqual(optsFor('Team'), ['Platform', 'Docs', 'Product']);
-  assert.deepEqual(optsFor('CI Status'), ['pending', 'passed', 'failed', 'timed_out']);
+  assert.deepEqual(optsFor('CI Status'), CI_STATUSES);
 });
 
 test('createBoard falls back to an organization owner when the user lookup fails', async (t) => {

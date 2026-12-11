@@ -51,10 +51,15 @@ export function targetStatus({ event, action, merged } = {}) {
   return null;
 }
 
-/** CI Status value for a check-run conclusion (null: leave the field alone). */
+/**
+ * CI Status value for a check-run conclusion (null: leave the field alone).
+ * The values are the board's `CI Status` options (lib/board.js), not free text:
+ * the field is a single select, so a value outside the option list cannot be
+ * written at all.
+ */
 export function ciStatus(conclusion) {
-  if (conclusion === 'success') return 'passing';
-  if (conclusion === 'failure' || conclusion === 'timed_out' || conclusion === 'startup_failure') return 'failing';
+  if (conclusion === 'success') return 'passed';
+  if (conclusion === 'failure' || conclusion === 'timed_out' || conclusion === 'startup_failure') return 'failed';
   return null;
 }
 
@@ -248,9 +253,9 @@ export function syncBoard({ projectUrl, info, run = ghJson, log = (m) => console
     const field = board.fields[update.field];
     if (!field) { log(`#${number}: board has no ${update.field} field; skipping`); continue; }
     let args;
-    if (update.field === 'Status') {
+    if (update.field === 'Status' || update.field === 'CI Status') {
       const optionId = field.options[normalizeStatus(update.value)];
-      if (!optionId) { log(`#${number}: Status has no ${update.value} option; skipping`); continue; }
+      if (!optionId) { log(`#${number}: ${update.field} has no ${update.value} option; skipping`); continue; }
       args = singleSelectArgs({ projectId: board.projectId, itemId: item.id, fieldId: field.id, optionId });
     } else {
       args = textArgs({ projectId: board.projectId, itemId: item.id, fieldId: field.id, value: update.value });
