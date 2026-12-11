@@ -196,12 +196,24 @@ export function statusFromProjectItems(payload, issue) {
   return null;
 }
 
-/**
- * Resolve an issue's board Status. Throws when the project cannot be read, so
- * the caller can fail closed and visibly (comment + non-zero exit) instead of
- * silently doing nothing.
- */
-export function resolveBoardStatus({ projectUrl, issue, run = ghJson }) {
+/** Every board item as { number, status }, in board order. */
+export function itemsFromProjectPayload(payload) {
+  const conn = payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
+  const out = [];
+  for (const node of conn?.items?.nodes || []) {
+    const number = node?.content?.number;
+    if (number === undefined || number === null) continue;
+    let status = null;
+    for (const fv of node.fieldValues?.nodes || []) {
+      if (fv && fv.field && fv.field.name === 'Status' && fv.name) { status = fv.name; break; }
+    }
+    out.push({ number: Number(number), status });
+  }
+  return out;
+}
+
+/** Read every item of the Projects V2 board. Throws when it cannot be read. */
+export function readBoard({ projectUrl, run = ghJson }) {
   const coords = parseProjectUrl(projectUrl);
   if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
   const payload = run([
@@ -213,7 +225,22 @@ export function resolveBoardStatus({ projectUrl, issue, run = ghJson }) {
   if (payload && payload.errors && payload.errors.length) {
     throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
   }
-  return statusFromProjectItems(payload, issue);
+  return itemsFromProjectPayload(payload);
+}
+
+/** The next board item a scheduled scan should work on (null when the board is idle). */
+export function scanTarget({ projectUrl, run = ghJson }) {
+  return pickScanItem(readBoard({ projectUrl, run }));
+}
+
+/**
+ * Resolve an issue's board Status. Throws when the project cannot be read, so
+ * the caller can fail closed and visibly (comment + non-zero exit) instead of
+ * silently doing nothing.
+ */
+export function resolveBoardStatus({ projectUrl, issue, run = ghJson }) {
+  const hit = readBoard({ projectUrl, run }).find((i) => i.number === Number(issue));
+  return hit ? hit.status : null;
 }
 
 /**
@@ -255,20 +282,6 @@ export function dispatchRemedy(kind) {
     return 'The agentic workflow is not on the default branch yet. Merge the factory/setup pull request, then dispatch again.';
   }
   return 'Dispatch failed. Check the workflow name and that Actions is enabled for this repository.';
-}
-
-/** The phase prompt handed to the harness, built from the board state. */
-export function phasePrompt({ repo, number, status, steer }) {
-  const lines = [
-    `You are the factory agent for ${repo}.`,
-    `Work item: #${number}. Board phase: ${status}.`,
-    'Run exactly this one phase, then record evidence on the issue or pull request.',
-  ];
-  if (steer && steer.length) {
-    lines.push('Human steering instructions, most recent last:');
-    for (const s of steer) lines.push(`- ${s}`);
-  }
-  return lines.join('\n');
 }
 
 /**
@@ -320,16 +333,29 @@ function main() {
   const harness = env.FACTORY_HARNESS || 'codex';
   const model = env.FACTORY_MODEL || '';
   const repo = env.GITHUB_REPOSITORY || '';
-  const number = env.FACTORY_NUMBER || env.FACTORY_ISSUE || '';
-  const status = env.FACTORY_STATUS || '';
+  let number = env.FACTORY_NUMBER || env.FACTORY_ISSUE || '';
+  let status = env.FACTORY_STATUS || '';
   let headSha = env.FACTORY_HEAD_SHA || '';
-  const thread = threadName(repo, number, harness);
-  const key = claimKey({ repo, number, headSha, harness, phase: status });
 
   if (has('--print-thread')) {
-    console.log(thread);
+    console.log(threadName(repo, number, harness));
     return;
   }
+  // Scheduled scan: no item was named, so pick the next one off the board.
+  if (!number && has('--scan')) {
+    const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
+    if (!projectUrl) throw new Error('--scan needs PROJECT_URL (the Projects V2 board URL)');
+    const picked = scanTarget({ projectUrl, run: ghJson });
+    if (!picked) {
+      console.log('scan: no open board item to pick');
+      return;
+    }
+    number = String(picked.number);
+    status = status || picked.status || '';
+    console.log(`scan: picked #${number} (${status || 'no status'})`);
+  }
+  const thread = threadName(repo, number, harness);
+  const key = claimKey({ repo, number, headSha, harness, phase: status });
   if (has('--dry-run') || !number) {
     console.log(JSON.stringify({ repo, number, harness, model, thread, claimKey: key, status, dryRun: true }, null, 2));
     return;

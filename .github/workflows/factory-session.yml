@@ -6,13 +6,21 @@ on:
   workflow_dispatch:
     inputs:
       number:
-        description: 'Issue or pull request number to open a chat session for'
-        required: true
+        description: 'Issue or pull request number (leave empty to scan the board)'
+        required: false
         type: string
       phase:
         description: 'Board phase (the board is authoritative; this is a hint)'
         required: false
         type: string
+      scan:
+        description: 'Ignore number and pick the next item off the board'
+        required: false
+        type: boolean
+        default: false
+  # Scheduled scan: picks the next item off the board when nothing is named.
+  schedule:
+    - cron: '17 */2 * * *'
 permissions:
   contents: read
   issues: write
@@ -49,8 +57,12 @@ jobs:
           FACTORY_MODEL: gpt-5.2-codex
           FACTORY_NUMBER: ${{ github.event.inputs.number }}
           FACTORY_STATUS: ${{ github.event.inputs.phase }}
+          FACTORY_SCAN: ${{ github.event.inputs.scan }}
           PROJECT_URL: ${{ vars.PROJECT_URL }}
           GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
           AGENT_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: node .github/factory/chat-session.mjs --dispatch
+        run: |
+          extra=""
+          if [ -z "$FACTORY_NUMBER" ] || [ "$FACTORY_SCAN" = "true" ]; then extra="--scan"; fi
+          node .github/factory/chat-session.mjs --dispatch $extra
 
