@@ -14,14 +14,14 @@ Excalidrop-style: no local server, GitHub is the backend, `gh` CLI does the auth
 2. **Board** — creates the Project V2 (`TODO|Analytics|InProgress|Test|Review|Completed` + fields) via API. Needs `project` scope once: `gh auth refresh -s project`.
 3. **AW** — renders `templates/factory.md` (Pi harness, your gateway), compiles with `gh aw`, opens a `factory/setup` PR. The workflow is hardened: App credentials fail closed (`ignore-if-missing: false`), egress is a least-privilege allowlist (`defaults`, `github`, `node`, `python`, your gateway), and runs are serialized per issue by a concurrency guard.
 4. **Vars/secrets** — `PI_PROVIDER_BASE_URL` (no default: pass `--pi-base` or set the env var; https unless `--insecure-http`), `PI_MODEL`, `PROJECT_URL` as vars; provider key via hidden prompt straight into the repo secret.
-5. **Runner** — writes `arc-scaleset.yaml`, prints the Helm install for your cluster.
+5. **Runner** — writes a hardened `arc-scaleset.yaml` (no service-account token, dropped capabilities, resource limits, pinned runner image and Helm chart versions) and prints the Helm install for your cluster.
 
 ## Commands
 
 ```sh
-npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--board-url URL] [--pi-base URL] [--dry-run]
+npx wtfactory init OWNER/REPO [--app slug] [--runner label] [--namespace ns] [--container-mode dind|kubernetes|kubernetes-novolume] [--board-url URL] [--pi-base URL] [--dry-run]
 npx wtfactory board --owner LOGIN
-npx wtfactory arc --org ORG
+npx wtfactory arc --org ORG [--repo OWNER/REPO]
 npx wtfactory doctor
 ```
 
