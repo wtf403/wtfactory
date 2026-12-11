@@ -55,6 +55,23 @@ test('the session controller is installed into target repos (regression: P0.1)',
   assert.match(syncWorkflow, /board-sync\.mjs/);
 });
 
+test('the board sync can authenticate as the factory App instead of a PAT (T-062)', () => {
+  const files = factoryFileContents();
+  const syncWorkflow = files.find((f) => f.to.endsWith('factory-board-sync.yml')).body;
+  const session = files.find((f) => f.to.endsWith('factory-session.yml')).body;
+  assert.match(syncWorkflow, /uses: actions\/create-github-app-token@v2/);
+  assert.match(syncWorkflow, /app-id: \$\{\{ vars\.APP_ID \}\}/);
+  assert.match(syncWorkflow, /private-key: \$\{\{ secrets\.APP_PRIVATE_KEY \}\}/);
+  // either credential works; the PAT wins when both are present
+  const fallback = 'GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token }}';
+  assert.ok(syncWorkflow.split(fallback).length - 1 >= 2, 'both the preflight and the sync step use the fallback');
+  // a repo with only the PAT (no App) must still work: the mint is optional
+  assert.match(syncWorkflow, /continue-on-error: true/);
+  assert.match(syncWorkflow, /APP_ID \+ APP_PRIVATE_KEY/);
+  // the controller dispatches workflow runs (actions: write), which the App lacks
+  assert.match(session, /secrets\.GH_AW_GITHUB_TOKEN/);
+});
+
 test('openSetupPr names the controller files in the PR body', () => {
   const calls = [];
   const run = (args) => { calls.push(args); return { status: 0, stdout: 'https://github.com/o/r/pull/7\n', stderr: '' }; };

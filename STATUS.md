@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 47: T-060 shipped)
+Last updated: 2026-12-11 (cycle 48: T-062 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -101,6 +101,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   sync job. It still stops at the fail-closed preflight because this repo has no Projects-capable
   `GH_AW_GITHUB_TOKEN` secret (only NPM_TOKEN, OPENAI_API_KEY, PI_PROVIDER_API_KEY), which a human
   must provision.
+- **T-062** the board sync can authenticate as the factory App: `factory-board-sync.yml` mints an
+  installation token from `APP_ID` + `APP_PRIVATE_KEY` when the App is configured (it already has
+  projects write) and falls back to `GH_AW_GITHUB_TOKEN`; with neither it still fails closed, now
+  naming both options. The session controller keeps needing the PAT because it dispatches workflow
+  runs (`actions: write`, which the App lacks).
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -206,8 +211,8 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 47 shipped T-060 (repository policy gating), the last item of the `docs/ANALYSIS.md` roadmap's
-Phase 2. `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Cycle 48 shipped T-062 (the board sync can use the factory App token), a follow-up to T-061.
+`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -216,7 +221,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
-- **T-061** board sync startup is fixed, but the repo has no Projects-capable `GH_AW_GITHUB_TOKEN` secret, so the fail-closed preflight stops the job (human credential decision).
+- **T-061** board sync startup is fixed and the sync now accepts the App credentials, but this repo has neither `APP_ID`/`APP_PRIVATE_KEY` nor a Projects-capable `GH_AW_GITHUB_TOKEN`, so the fail-closed preflight stops the job (human credential decision).
 
 ## 6. Task log
 
@@ -1463,3 +1468,32 @@ manual runs. Verified: the dispatch run creates the sync job where every previou
 Blocked: the repo has no `GH_AW_GITHUB_TOKEN` (a Projects-capable token), so the fail-closed
 preflight stops the job. Provisioning that secret is a human credential decision.
 Files: .github/workflows/factory-board-sync.yml, STATUS.md, .factory/state.json
+
+### [T-062] Let the board sync authenticate as the factory App, not only a PAT
+Status: DONE
+Source: T-061 follow-up (the board sync is stopped by a missing `GH_AW_GITHUB_TOKEN`)
+Evidence:
+  $ npm test
+  ✔ the board sync can authenticate as the factory App instead of a PAT (T-062)
+  ℹ tests 156 · pass 156 · fail 0 (exit 0)
+
+  $ actionlint .github/workflows/factory-board-sync.yml
+  (no output, exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: `factory-board-sync.yml` mints an App installation token from `APP_ID` + `APP_PRIVATE_KEY`
+when present, falls back to `GH_AW_GITHUB_TOKEN`, and still fails closed with a message naming both
+when neither exists.
+Fix: the sync job gained an optional `actions/create-github-app-token@v2` step (`if: vars.APP_ID != ''`,
+`continue-on-error: true`) and both the preflight and the sync step take
+`GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN || steps.app-token.outputs.token }}`; the preflight error now
+names both credentials. The factory App's manifest already carries
+`organization_projects`/`repository_projects` write, so no new permission is needed. The session
+controller keeps requiring the PAT: it runs `gh workflow run` (`actions: write`), which the App does
+not have. `.github/factory/README.md` documents the board credential. A regression test pins the mint
+step, the fallback expression (twice), the optional mint and the session PAT.
+Note: this repo still has neither credential, so T-061 stays blocked here; an installed repo that got
+`APP_ID`/`APP_PRIVATE_KEY` from the installer no longer needs a second token for the board sync.
+Files: .github/workflows/factory-board-sync.yml, .github/factory/README.md, test/setup.test.js,
+STATUS.md, .factory/state.json
