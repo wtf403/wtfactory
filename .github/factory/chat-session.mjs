@@ -327,8 +327,8 @@ export function scanTarget({ projectUrl, run = ghJson }) {
 }
 
 /**
- * Labels that put an open issue on the board. `factory` is created once per repo
- * (`gh label create factory`); FACTORY_ADMIT_LABELS overrides it (comma-separated).
+ * Labels that put an open issue on the board. `factory` is created by the
+ * installer (`wtfactory init`); FACTORY_ADMIT_LABELS overrides it (comma-separated).
  */
 export const ADMIT_LABELS = ['factory'];
 

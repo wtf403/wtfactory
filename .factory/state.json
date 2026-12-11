@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 38,
-  "last_cycle_at": "2026-12-11T16:40:00.000Z",
-  "last_task": "T-051",
+  "cycle": 39,
+  "last_cycle_at": "2026-12-11T17:05:00.000Z",
+  "last_task": "T-052",
   "backlog": [
     {
       "id": "T-001",
@@ -798,6 +798,22 @@
       ],
       "notes": "FACTORY_INSTALL_FILES + package.json files include .github/factory/README.md; the README now lists seven files and documents the shipped Pi engine (PI_PROVIDER_BASE_URL var + OPENAI_API_KEY secret) instead of the Copilot/Codex contradiction. npm test 135/135, npm pack lists it, init dry run installs it and exits 0.",
       "updated_at": "2026-12-11T16:40:00.000Z"
+    },
+    {
+      "id": "T-052",
+      "title": "Create the admission label during install",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F5 follow-up)",
+      "status": "done",
+      "why": "The controller only admits an open issue carrying the `factory` label, but nothing created it: a fresh board could never receive work until a human ran `gh label create factory`.",
+      "acceptance": "A fresh install can admit work without a manual `gh label create`.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "stepAdmissionLabel lists labels (gh label list --json name) and creates `factory` only when missing (never overwrites an existing label); dry run prints the plan. planAdmissionLabel unit-tested; the step is tested for create/exists/dry with a fake run. Docs and the controller comment updated. npm test 137/137, gh aw compile 0 warnings, dry run exit 0.",
+      "updated_at": "2026-12-11T17:05:00.000Z"
     }
   ],
   "last_checks": {

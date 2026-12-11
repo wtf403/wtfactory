@@ -43,7 +43,7 @@ options themselves live on the board: Project → Settings → Fields → Status
 The controller is the only scanner: it picks one open item off the board and
 dispatches one session for it. On a scheduled dispatch it also admits work: every
 open issue labeled `factory` that is not on the board yet is added as `TODO`
-(create the label once with `gh label create factory`; `FACTORY_ADMIT_LABELS`
+(the installer creates the label; `FACTORY_ADMIT_LABELS`
 overrides the label, comma-separated). Removing the label and the item from the
 board keeps an issue out; already-admitted items are never re-added.
 On dispatch it writes telemetry back to the item:

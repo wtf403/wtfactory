@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 38: T-051 shipped)
+Last updated: 2026-12-11 (cycle 39: T-052 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -59,6 +59,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-051** `.github/factory/README.md` now ships with the controller it documents (D5): it is in
   `FACTORY_INSTALL_FILES` and `package.json files`, and it describes the shipped Pi engine
   (`PI_PROVIDER_BASE_URL` + `OPENAI_API_KEY`) instead of the contradictory Copilot/Codex story.
+- **T-052** the installer creates the `factory` admission label (idempotently, never overwriting an
+  existing one), so a fresh board can actually receive work; the docs no longer tell the user to
+  run `gh label create factory` by hand.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -166,10 +169,11 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycles 35–38 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
-validation, D16), T-050 (the release installer dry run is no longer a swallowed no-op) and T-051
-(the installed factory README ships with the controller). The backlog is drained again:
-`node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Cycles 35–39 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
+validation, D16), T-050 (the release installer dry run is no longer a swallowed no-op), T-051
+(the installed factory README ships with the controller) and T-052 (the install creates the
+admission label). The backlog is drained again: `node scripts/factory-manager.mjs` reports
+"none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1185,3 +1189,31 @@ model secret" while asking for an OpenAI Codex key: it documents the shipped Pi 
 part of the shipped set.
 Files: .github/factory/README.md, lib/setup.js, package.json, test/setup.test.js, STATUS.md,
 .factory/state.json
+
+### [T-052] Create the admission label during install
+Status: DONE
+Source: docs/research/board-layer.md (F5 follow-up)
+Evidence:
+  $ npm test
+  ✔ the admission label is planned from the labels already on the repo
+  ✔ the install creates the admission label once (regression: F5 follow-up)
+  ℹ tests 137 · pass 137 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  ◇  Admission label: factory
+  │  (dry) gh label create factory --repo wtf403/wtfactory
+  └  Dry run complete — nothing changed   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+Acceptance: A fresh install can admit work without a manual `gh label create`.
+Fix: new `stepAdmissionLabel` runs after the workflow step: it lists the repo labels
+(`gh label list --json name`) and creates `factory` only when it is missing, so an existing label
+(and its colour/description) is never overwritten; a dry run prints the plan and writes nothing.
+`planAdmissionLabel` is the pure decision, covered by a unit test, and the step is covered with a
+fake `run` for the create, the already-exists and the dry paths. The factory README, the workflow
+docs and the controller comment now say the installer creates the label instead of telling the
+user to run `gh label create factory`.
+Files: lib/setup.js, bin/wtfactory.js, test/setup.test.js, templates/factory.md,
+.github/workflows/factory.md, .github/workflows/factory.lock.yml, .github/factory/README.md,
+.github/factory/chat-session.mjs, STATUS.md, .factory/state.json
