@@ -22,6 +22,8 @@ Usage:
 
 init options:
   --app <slug>          GitHub App slug (default: ${DEFAULT_APP_SLUG})
+  --manifest-code <c>   exchange the code GitHub shows after creating the App
+                        (writes its private key and client id; no PEM paste)
   --runner <label>      ARC scale-set label (default: arc-factory)
   --namespace <ns>      ARC runner namespace (default: arc-runners)
   --runner-group <g>    ARC runner group (default: omit → ARC joins Default)
@@ -161,7 +163,7 @@ async function cmdInit() {
   }
   const owner = repo.split('/')[0];
 
-  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)), yes });
+  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)), yes, manifestCode: flag('manifest-code', null) });
   let boardUrl = opts.boardUrl;
   if (!boardUrl) {
     try {
@@ -181,7 +183,7 @@ async function cmdInit() {
   try {
     wf = await stepWorkflows({ repo, branch: 'factory/setup', boardUrl, runnerLabel: opts.runnerLabel, piModel: opts.piModel, piBase: opts.piBase, dry });
     await stepAdmissionLabel({ repo, dry });
-    secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes });
+    secrets = await stepVarsSecrets({ repo, boardUrl, piBase: opts.piBase, piModel: opts.piModel, dry, yes, appKey: app.appKey, appId: app.appId });
     label = await stepRunner({
       org: owner,
       repo,

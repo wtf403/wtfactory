@@ -3,8 +3,8 @@
 <head><meta charset="utf-8"><title>Create wtfactory App</title></head>
 <body>
 <h1>Create the wtfactory GitHub App</h1>
-<p>Logged in as the App owner, click the button. Then install it and run:</p>
-<pre>npx wtfactory init OWNER/REPO --app &lt;slug&gt;</pre>
+<p>Logged in as the App owner, click the button. Then copy the manifest code GitHub shows and run:</p>
+<pre>npx wtfactory init OWNER/REPO --manifest-code &lt;code&gt;</pre>
 <form action="https://github.com/settings/apps/new?state=wtfactory-init" method="post">
   <input type="hidden" name="manifest" id="manifest">
   <button type="submit">Create GitHub App from manifest</button>
@@ -17,7 +17,7 @@
 <script type="application/json" id="app-manifest">
 {
   "name": "wtfactory",
-  "url": "https://github.com/wtf403/factory",
+  "url": "https://github.com/wtf403/wtfactory",
   "description": "Factory installer: Projects board + Agentic Workflows + ARC runner for any repo.",
   "public": false,
   "hook_attributes": {

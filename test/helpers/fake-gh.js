@@ -36,6 +36,19 @@ if (args[0] === 'api' && args[1] === '-i' && args[2] === 'user') {
   console.log();
   process.exit(0);
 }
+if (args[0] === 'api' && args[1] === 'user') {
+  out(JSON.stringify({ login: cfg.login ?? 'alice' }) + '\\n');
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1] && args[1].startsWith('apps/')) {
+  if (cfg.appLookupFail) fail('HTTP 404: Not Found');
+  out(JSON.stringify({ owner: { login: cfg.appOwner ?? 'alice' } }) + '\\n');
+  process.exit(0);
+}
+if (args[0] === 'api' && args[1] === '--method' && args[2] === 'POST' && (args[3] || '').startsWith('app-manifests/')) {
+  out(JSON.stringify(cfg.manifestConversion ?? { id: 1, slug: 'fake-app', pem: 'PEM', webhook_secret: 's', client_id: 'Iv1.fake' }) + '\\n');
+  process.exit(0);
+}
 if (args[0] === 'api' && args[1] === 'graphql') {
   if (cfg.graphqlScopesError) fail('error: your token requires one of the following scopes: read:project');
   if (cfg.graphqlFail) fail(cfg.graphqlError || 'graphql boom');

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { manifestDir, manifestInstallHint, installUrl, checkAppSlug } from '../lib/app.js';
+import { manifestDir, manifestInstallHint, installUrl, checkAppSlug, exchangeManifestCode, manifestCodeFrom, validateAppKey } from '../lib/app.js';
 
 test('the App manifest page ships with the package', () => {
   const dir = manifestDir();
@@ -19,6 +20,34 @@ test('manifestInstallHint points at a real file, not a target-repo path', () => 
 
 test('installUrl is the App installation page', () => {
   assert.equal(installUrl('wtfactory'), 'https://github.com/apps/wtfactory/installations/new');
+});
+
+// The manifest code is the App's whole credential: exchanging it is what
+// removes the manual PEM paste (github-layer P1-5).
+test('exchangeManifestCode posts the code and returns the App credentials', () => {
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    return { id: 123, slug: 'my-app', pem: 'PEM', webhook_secret: 'whsec', client_id: 'Iv1.abc' };
+  };
+  const conv = exchangeManifestCode('abc123', run);
+  assert.deepEqual(calls[0], ['api', '--method', 'POST', 'app-manifests/abc123/conversions']);
+  assert.deepEqual(conv, { id: '123', slug: 'my-app', pem: 'PEM', webhookSecret: 'whsec', clientId: 'Iv1.abc' });
+});
+
+test('exchangeManifestCode rejects an invalid code without calling gh', () => {
+  let called = false;
+  assert.throws(() => exchangeManifestCode("x'; rm -rf /", () => { called = true; }), /Invalid manifest code/);
+  assert.equal(called, false);
+  assert.equal(manifestCodeFrom('  abc123 '), 'abc123');
+  assert.equal(manifestCodeFrom('a/b'), undefined);
+});
+
+test('validateAppKey accepts a real RSA key and rejects anything else', () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  assert.equal(validateAppKey(privateKey.export({ type: 'pkcs1', format: 'pem' })), true);
+  assert.equal(validateAppKey('not a key'), false);
+  assert.equal(validateAppKey(''), false);
 });
 
 test('the manifest page inlines the manifest so it works from file://', () => {

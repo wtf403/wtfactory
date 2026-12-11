@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 40: T-053 shipped)
+Last updated: 2026-12-11 (cycle 41: T-054 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -65,6 +65,10 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-053** repo hygiene (D-series P2): `.gitignore` covers the unrelated local checkouts and build
   output (`ai-software-factory/`, `storybook/`, `www/`), so `git status` is clean and a 288 MB
   directory can never be committed by accident.
+- **T-054** the App manifest code is exchanged for the App credentials (github-layer P1-5): GitHub
+  already generated the private key when the App was created from the manifest, so the installer now
+  takes `--manifest-code` (or `APP_MANIFEST_CODE`), validates the returned PEM and writes `APP_ID` +
+  `APP_PRIVATE_KEY` without a paste prompt. The manifest page's dead `wtf403/factory` URL is fixed.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -172,11 +176,11 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycles 35–40 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
-validation, D16), T-050 (the release installer dry run is no longer a swallowed no-op), T-051
-(the installed factory README ships with the controller), T-052 (the install creates the
-admission label) and T-053 (repo hygiene). The backlog is drained again:
+Cycle 41 shipped T-054 (the App manifest code exchange, P1-5). The backlog is drained again:
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Remaining locally verifiable candidate: **F10** template drift (`templates/factory.md` vs
+`.github/workflows/factory.md`: the shipped template lacks the "Chat session model" section and the
+`factory` label the repo's own workflow has; the engine/runner/gateway differences are intentional).
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -1236,3 +1240,31 @@ Fix: `.gitignore` now covers `ai-software-factory/`, `storybook/` (288 MB of loc
 `www/` (build output) with a comment saying they are never part of the package or the factory's
 commits.
 Files: .gitignore, STATUS.md, .factory/state.json
+
+### [T-054] Exchange the App manifest code for credentials
+Status: DONE
+Source: docs/research/github-layer.md (P1-5)
+Evidence:
+  $ npm test
+  ✔ a manifest code becomes the App credentials without a PEM prompt (regression: P1-5)
+  ✔ the manifest App credentials are written without prompting (regression: P1-5)
+  ✔ an invalid App private key is never stored as a secret
+  ℹ tests 143 · pass 143 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run
+  └  Dry run complete — nothing changed   (exit 0)
+  $ node bin/wtfactory.js doctor
+  └  All good   (exit 0)
+Acceptance: A manifest code is exchanged for the App id, slug and private key, the key is validated
+before it becomes a repo secret, and no PEM has to be pasted.
+Fix: `lib/app.js` gained `manifestCodeFrom()` (alphanumeric only), `exchangeManifestCode()` (POST
+`app-manifests/<code>/conversions` through `gh api`) and `validateAppKey()` (`crypto.createPrivateKey`).
+`stepApp` accepts `--manifest-code` / `APP_MANIFEST_CODE`, exchanges before the install page (the real
+slug comes from the exchange) and returns `appSlug`/`appId`/`appKey`; `stepVarsSecrets` writes
+`APP_ID` + `APP_PRIVATE_KEY` from them without prompting and refuses an invalid PEM. The manifest's
+`url` no longer points at the nonexistent `wtf403/factory`; `create-app.html` and README document the
+code path. The fake `gh` helper answers the App lookup and the conversion endpoint.
+Files: lib/app.js, lib/setup.js, bin/wtfactory.js, templates/agent-factory/app-manifest.json,
+templates/agent-factory/create-app.html, .github/agent-factory/app-manifest.json,
+.github/agent-factory/create-app.html, test/app.test.js, test/setup.test.js,
+test/helpers/fake-gh.js, README.md, STATUS.md, .factory/state.json

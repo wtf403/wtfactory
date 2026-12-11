@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -23,6 +24,8 @@ import {
   setupCommitPaths,
   planAdmissionLabel,
   stepAdmissionLabel,
+  stepApp,
+  stepVarsSecrets,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -317,6 +320,62 @@ test('installationIdFrom accepts digits only', () => {
   assert.equal(installationIdFrom('12a'), undefined);
   assert.equal(installationIdFrom(''), undefined);
   assert.equal(installationIdFrom(undefined), undefined);
+});
+
+// A manifest code carries the App's private key, so the exchange is what lets
+// the user skip the manual PEM prompt (github-layer P1-5).
+test('a manifest code becomes the App credentials without a PEM prompt (regression: P1-5)', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs1', format: 'pem' });
+  const gh = installFakeGh({
+    login: 'alice',
+    appOwner: 'alice',
+    manifestConversion: { id: 42, slug: 'alice-factory', pem, client_id: 'Iv1.abc' },
+  });
+  try {
+    const app = await stepApp({ appSlug: 'alice-factory', dry: false, skip: false, yes: true, env: {}, manifestCode: 'code123' });
+    assert.equal(app.appSlug, 'alice-factory');
+    assert.equal(app.appId, 'Iv1.abc');
+    assert.equal(app.appKey, pem);
+    assert.ok(gh.calls().some((a) => a.join(' ').includes('app-manifests/code123/conversions')));
+  } finally {
+    gh.restore();
+  }
+});
+
+test('the manifest App credentials are written without prompting (regression: P1-5)', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs1', format: 'pem' });
+  const gh = installFakeGh({});
+  try {
+    const res = await stepVarsSecrets({
+      repo: 'o/r', boardUrl: 'https://github.com/users/o/projects/1',
+      piBase: 'https://gw.example.com', piModel: 'm', dry: false, yes: true, env: {},
+      appKey: pem, appId: 'Iv1.abc',
+    });
+    assert.equal(res.appPrivateKey, true);
+    const calls = gh.calls().map((a) => a.join(' '));
+    assert.ok(calls.some((c) => c.startsWith('variable set APP_ID')));
+    assert.ok(calls.some((c) => c.startsWith('secret set APP_PRIVATE_KEY')));
+  } finally {
+    gh.restore();
+  }
+});
+
+test('an invalid App private key is never stored as a secret', async () => {
+  const gh = installFakeGh({});
+  try {
+    await assert.rejects(
+      stepVarsSecrets({
+        repo: 'o/r', boardUrl: 'https://b', piBase: 'https://gw.example.com', piModel: 'm',
+        dry: false, yes: true, env: {}, appKey: 'not-a-key', appId: 'x',
+      }),
+      /not a valid PEM/,
+    );
+    assert.ok(!gh.calls().some((a) => a.join(' ').startsWith('secret set APP_PRIVATE_KEY')));
+  } finally {
+    gh.restore();
+  }
 });
 
 test('initSummary reports what was installed and what is still missing', () => {

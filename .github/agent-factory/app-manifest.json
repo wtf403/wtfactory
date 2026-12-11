@@ -1,6 +1,6 @@
 {
   "name": "wtfactory",
-  "url": "https://github.com/wtf403/factory",
+  "url": "https://github.com/wtf403/wtfactory",
   "description": "Factory installer: Projects board + Agentic Workflows + ARC runner for any repo.",
   "public": false,
   "hook_attributes": { "url": "", "active": false },
