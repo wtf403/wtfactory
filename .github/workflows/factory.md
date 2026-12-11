@@ -94,9 +94,9 @@ Harness: OpenAI Codex (codex). open the same thread from the Codex desktop app o
 
 One in-work pull request is one live chat.
 
-- The chat thread is named factory-<owner-repo>-<number>-codex (deterministic:
-  `factory-<owner-repo>-<number>-<harness>`). Resume the same thread across
-  runs; never start a second chat for the same delivery.
+- The chat thread is named factory-<owner-repo>-<number>-<harness> (deterministic:
+  the harness identifies the agent engine). Resume the same thread across runs;
+  never start a second chat for the same delivery.
 - Only pull requests whose board Status is `Analytics | InProgress | Test |
   Review` have a live chat. `TODO` and `Completed` are inert.
 - Steering: a human comment whose first non-quote line begins with

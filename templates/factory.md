@@ -5,7 +5,7 @@ on:
   # owns board scanning and dispatches one run per work item (regression: F9).
   issues:
     types: [labeled]
-    names: [analytics, implement, ready]
+    names: [factory, analytics, implement, ready]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -106,6 +106,21 @@ into a reviewed pull request. Assumes nothing about the environment: board,
 runner, and credentials arrive from outside via variables and secrets.
 
 Board project: __PROJECT_URL__
+
+## Chat session model
+
+One in-work pull request is one live chat.
+
+- The chat thread is named factory-<owner-repo>-<number>-<harness> (deterministic:
+  the harness identifies the agent engine). Resume the same thread across runs;
+  never start a second chat for the same delivery.
+- Only pull requests whose board Status is `__PHASE_LIST__` have a live chat.
+  `TODO` and `Completed` are inert.
+- Steering: a human comment whose first non-quote line begins with
+  `factory-steer:` is an instruction for the running chat. Ignore quoted lines
+  and instructions from the agent itself. Apply the most recent instructions.
+- The runner is the executor and owns the session. The controller runs on the
+  runner (`.github/factory/chat-session.mjs`), never on a contributor laptop.
 
 ## Contracts required from the environment
 

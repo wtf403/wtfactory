@@ -227,6 +227,21 @@ test('renderFactory ships a hardened AW: fail-closed App, least-privilege egress
   }
 });
 
+// F10: the shipped template is the product. If this repo's own workflow has a
+// section or rule the template lacks, every user gets an older workflow. The
+// engine/runner/gateway blocks are configuration and legitimately differ; the
+// prose body after the frontmatter must not.
+test('the shipped workflow template does not drift from this repo\'s own workflow (regression: F10)', () => {
+  const rendered = renderFactory({ ...VALID_TEMPLATE_VALUES, projectUrl: 'https://github.com/users/wtf403/projects/30' });
+  const repoWorkflow = readFileSync('.github/workflows/factory.md', 'utf8');
+  const body = (md) => md.split(/^---$/m).slice(2).join('---');
+  // Board URL and engine identity are per-install values, not shared prose.
+  const comparable = (md) => body(md).split('\n')
+    .filter((l) => !/^(Board project|Harness):/.test(l.trim()))
+    .join('\n').replace(/\s+/g, ' ').trim();
+  assert.equal(comparable(rendered), comparable(repoWorkflow));
+});
+
 test('stepBoard dry-run returns a placeholder instead of touching GitHub', async () => {
   const r = await stepBoard({ owner: 'acme', title: 'Board', dry: true });
   assert.match(r.url, /^https:\/\/github\.com\/users\/OWNER\/projects\/1$/);

@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 41,
-  "last_cycle_at": "2026-12-11T19:45:00.000Z",
-  "last_task": "T-054",
+  "cycle": 42,
+  "last_cycle_at": "2026-12-11T20:05:00.000Z",
+  "last_task": "T-055",
   "backlog": [
     {
       "id": "T-001",
@@ -846,6 +846,22 @@
       ],
       "notes": "lib/app.js: manifestCodeFrom() (alphanumeric only), exchangeManifestCode() (POST app-manifests/<code>/conversions via gh api) and validateAppKey() (crypto.createPrivateKey). stepApp accepts --manifest-code/APP_MANIFEST_CODE, exchanges before the install page (the slug comes from the exchange), and returns appSlug/appId/appKey; stepVarsSecrets writes APP_ID + APP_PRIVATE_KEY from them without prompting and refuses an invalid PEM. Manifest url fixed to wtf403/wtfactory; create-app.html and README document the code path. npm test 143/143, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T19:45:00.000Z"
+    },
+    {
+      "id": "T-055",
+      "title": "Stop the shipped workflow template drifting behind the repo's own",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F10)",
+      "status": "done",
+      "why": "templates/factory.md (what users install) lacked the Chat session model section and the factory label that .github/workflows/factory.md has, so the product was older than the repo's own workflow with nothing to catch it.",
+      "acceptance": "The shared prose of the rendered template equals this repo's own workflow (config-only lines aside), enforced by a test.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Added the Chat session model section (harness-neutral) and the factory label to the template; the repo workflow's section now uses the same neutral wording. New regression test renders the template and compares the body after the frontmatter to .github/workflows/factory.md, dropping only the per-install Board project and Harness lines and normalizing whitespace. Lock recompiled (0 warnings). npm test 144/144.",
+      "updated_at": "2026-12-11T20:05:00.000Z"
     }
   ],
   "last_checks": {

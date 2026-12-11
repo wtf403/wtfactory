@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 41: T-054 shipped)
+Last updated: 2026-12-11 (cycle 42: T-055 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -69,6 +69,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   already generated the private key when the App was created from the manifest, so the installer now
   takes `--manifest-code` (or `APP_MANIFEST_CODE`), validates the returned PEM and writes `APP_ID` +
   `APP_PRIVATE_KEY` without a paste prompt. The manifest page's dead `wtf403/factory` URL is fixed.
+- **T-055** template drift (F10): the shipped `templates/factory.md` now carries the Chat session
+  model section and the `factory` label the repo's own workflow had; a regression test renders the
+  template and fails on any prose drift from `.github/workflows/factory.md`.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -176,21 +179,15 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 41 shipped T-054 (the App manifest code exchange, P1-5). The backlog is drained again:
+Cycle 42 shipped T-055 (template drift, F10). The backlog is drained again:
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
-Remaining locally verifiable candidate: **F10** template drift (`templates/factory.md` vs
-`.github/workflows/factory.md`: the shipped template lacks the "Chat session model" section and the
-`factory` label the repo's own workflow has; the engine/runner/gateway differences are intentional).
+Remaining locally verifiable candidates from the reports (all P2/P3, no acceptance blocker):
+**P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships standalone), and the live
+board writes of T-045/T-047/T-048 (only verifiable on a live Projects V2 board).
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
-- **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
-  workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
-  Making one the source of the other changes what users get, so it needs a product decision.
-Still locally verifiable from the audit: **P2-7** the controller duplicates `gh.js` helpers
-(deliberate: it ships standalone), and the board writes of T-045/T-047/T-048 (only verifiable on a
-live Projects V2 board).
 
 ## 6. Task log
 
@@ -1268,3 +1265,23 @@ Files: lib/app.js, lib/setup.js, bin/wtfactory.js, templates/agent-factory/app-m
 templates/agent-factory/create-app.html, .github/agent-factory/app-manifest.json,
 .github/agent-factory/create-app.html, test/app.test.js, test/setup.test.js,
 test/helpers/fake-gh.js, README.md, STATUS.md, .factory/state.json
+
+### [T-055] Stop the shipped workflow template drifting behind the repo's own
+Status: DONE
+Source: docs/research/board-layer.md (F10)
+Evidence:
+  $ npm test
+  ✔ the shipped workflow template does not drift from this repo's own workflow (regression: F10)
+  ℹ tests 144 · pass 144 · fail 0   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+Acceptance: The shared prose of the rendered template equals this repo's own workflow (config-only
+lines aside), enforced by a test.
+Fix: the template gained the Chat session model section (harness-neutral wording) and the `factory`
+label in `on.issues.names`; the repo workflow's section was rewritten to the same neutral wording so
+the two bodies match. The new regression test renders `templates/factory.md` with this repo's values
+and compares everything after the frontmatter to `.github/workflows/factory.md`, dropping only the
+per-install `Board project:`/`Harness:` lines and normalizing whitespace. The lock was recompiled.
+Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
+test/setup.test.js, STATUS.md, .factory/state.json
