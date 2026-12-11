@@ -416,6 +416,25 @@ test('an invalid App private key is never stored as a secret', async () => {
   }
 });
 
+test('a failed secrets step still reports the secrets it already set (T-088)', async () => {
+  const gh = installFakeGh({});
+  try {
+    const result = {};
+    await assert.rejects(
+      stepVarsSecrets({
+        repo: 'o/r', boardUrl: 'https://b', piBase: 'https://gw.example.com', piModel: 'm',
+        dry: false, yes: true, env: { PI_API_KEY: 'sk-test' }, appKey: 'not-a-key', appId: 'x', result,
+      }),
+      /not a valid PEM/,
+    );
+    // The summary reads this object after the throw: OPENAI_API_KEY was set.
+    assert.deepEqual(result, { openai: true, appPrivateKey: false });
+    assert.ok(gh.calls().some((a) => a.join(' ').startsWith('secret set OPENAI_API_KEY')));
+  } finally {
+    gh.restore();
+  }
+});
+
 test('initSummary reports what was installed and what is still missing', () => {
   const done = initSummary({
     repo: 'o/r',
@@ -434,6 +453,13 @@ test('initSummary reports what was installed and what is still missing', () => {
   const dry = initSummary({ repo: 'o/r', boardUrl: 'b', branch: 'factory/setup', runnerLabel: 'r', namespace: 'ns', dry: true });
   assert.ok(dry.some((l) => /dry run: no PR/.test(l)));
   assert.ok(dry.some((l) => /nothing was changed/.test(l)));
+
+  // A real run is never labeled a dry run, even when it made no PR (T-088).
+  const real = initSummary({ repo: 'o/r', boardUrl: 'b', branch: 'factory/setup', runnerLabel: 'r', namespace: 'ns', dry: false });
+  assert.ok(real.some((l) => /branch factory\/setup \(no PR\)/.test(l)));
+  assert.ok(!real.some((l) => /dry run/.test(l)));
+  const installed = initSummary({ repo: 'o/r', boardUrl: 'b', branch: 'factory/setup', installed: true, runnerLabel: 'r', namespace: 'ns' });
+  assert.ok(installed.some((l) => /already installed \(no PR needed\)/.test(l)));
 });
 
 test('the setup commit stages the compiled .github tree, including the action lock (regression: P2-2)', () => {
