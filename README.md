@@ -12,7 +12,7 @@ Excalidrop-style: no local server, GitHub is the backend, `gh` CLI does the auth
 
 1. **App** — opens `github.com/apps/<slug>/installations/new`; install on the repo, come back.
 2. **Board** — creates the Project V2 (`TODO|Analytics|InProgress|Test|Review|Completed` + fields) via API. Needs `project` scope once: `gh auth refresh -s project`.
-3. **AW** — renders `templates/factory.md` (Pi harness, your gateway), compiles with `gh aw`, opens a `factory/setup` PR.
+3. **AW** — renders `templates/factory.md` (Pi harness, your gateway), compiles with `gh aw`, opens a `factory/setup` PR. The workflow is hardened: App credentials fail closed (`ignore-if-missing: false`), egress is a least-privilege allowlist (`defaults`, `github`, `node`, `python`, your gateway), and runs are serialized per issue by a concurrency guard.
 4. **Vars/secrets** — `PI_PROVIDER_BASE_URL` (no default: pass `--pi-base` or set the env var; https unless `--insecure-http`), `PI_MODEL`, `PROJECT_URL` as vars; provider key via hidden prompt straight into the repo secret.
 5. **Runner** — writes `arc-scaleset.yaml`, prints the Helm install for your cluster.
 
