@@ -19,14 +19,14 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-026** (#77) ARC runner hardened and pinned: no service-account token, dropped capabilities,
   seccomp/resources; runner image 2.339.0 and charts 0.15.1; namespace/runner-group/max-runners/
   container-mode wired and validated; doctor reports kubectl/helm.
-- Release tags: v0.1.16 … v0.1.27.
+- Release tags: v0.1.16 … v0.1.28.
 - Verification per task: `npm test` (65 → 85 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
 ## 1. Verified project snapshot
 
-- Branch `main`, HEAD `1d1b634` (post-v0.1.27; a merge to `main` triggers the release workflow).
+- Branch `main`, HEAD `78f08a4` (post-v0.1.28; a merge to `main` triggers the release workflow).
   The tracked tree is clean. Untracked local directories (`ai-software-factory/`, `storybook/`,
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
@@ -38,7 +38,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
   vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
   T-007, T-008, T-009, T-012 and T-026 in section 6.
-- `node bin/wtfactory.js --version` prints `0.1.27`, read from `package.json` (`createRequire`), so the CLI
+- `node bin/wtfactory.js --version` prints `0.1.28`, read from `package.json` (`createRequire`), so the CLI
   and package version cannot drift again. See the T-002 entry in section 6.
 - `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git); kubectl/helm are
   reported as informational rows because they are only needed on the ARC cluster host.
@@ -126,9 +126,12 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-No ready task: every backlog item is done. `node scripts/factory-manager.mjs` reports "none ready".
-The next work must come from the remaining research P1s that need a live cluster (dind→kubernetes
-default, NetworkPolicy, secret steering) or a new research re-audit.
+No ready task: every backlog item is done or explicitly BLOCKED.
+`node scripts/factory-manager.mjs` reports "none ready". Blocked items (recorded in
+`.factory/state.json`, each needs a human/cluster):
+- **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
+- **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
+- **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
 
 ## 6. Task log
 
