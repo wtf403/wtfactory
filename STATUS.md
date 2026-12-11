@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 58: T-072 controller integration test)
+Last updated: 2026-12-11 (cycle 59: T-073 dispatch claim lifecycle integration test)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -148,6 +148,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-070** ARC/DinD agent-job staging: on a real k3d ARC runner the agent job died twice before Pi CLI started. gh-aw v0.88.7 stages a Copilot CLI the runner image lacks (`cp ""` kills the job), and `start_cli_proxy.sh` bind-mounts the TLS/MCP-log dirs with the runner path as the source, which the DinD daemon resolves to an unwritable runner-root path (`failed to write CA cert: permission denied`). The template now seeds a Copilot stub only when no real CLI exists (a real one is untouched; the stub exits 127 if Copilot is ever really invoked) and, only on the DinD tcp endpoint, rewrites those two bind sources to the daemon-visible `/tmp/gh-aw` prefix, failing closed if the proxy script changes shape. Five behavioural tests execute the shipped scripts; the compiled scratch template places the stub before Copy Copilot and the TLS fix before Start MCP Gateway / Start CLI Proxy. `npm test` 170/170. Ported from PRs #68/#69.
 - **T-071** the ARC scale set is part of the install: `init` used to write `arc-scaleset.yaml` into whatever directory it was run from (polluting the installer's own source tree) while the target repo never got it. `stepWorkflows` now renders it with the same validation as `wtfactory arc`, ships it at the repo root in the setup PR, and lists it in the dry-run plan; `stepRunner` writes only when given an explicit `outDir`. The helm runbook says the file ships with the setup PR. Regression test: no cwd write, explicit `outDir` still writes, dry-run plan includes it. `npm test` 171/171. Ported from PR #63.
 - **T-072** (#120) the session controller's `main()` path is tested end to end: the hermetic fake `gh` now answers the Projects V2 board query, issue comments, `pr list`, `run list` and `workflow run`, and a subprocess test runs `chat-session.mjs` with `GITHUB_REPOSITORY`/`FACTORY_NUMBER`/`PROJECT_URL` but **no** `FACTORY_STATUS` hint, asserting exit 0, no crash on stderr, the `InProgress` decision, no held claim and the trusted steering input in the dispatch plan. A second test copies the controller with the old `const status` reassignment reintroduced (T-022) and asserts it reports `Assignment to constant variable` and loses the decision, so the test is proven red; the mutation is asserted to apply so a refactor fails loudly. `npm test` 173/173.
+- **T-073** (#121) the dispatch claim lifecycle is covered end to end (board-layer F4/D10): with `--dispatch` and a failing `workflow run`, the controller exits 1, posts the claim comment before the attempt, then a `factory-release` comment naming the exact key `o/r#7@no-head:codex:InProgress` and reason, then the remedy; on success it exits 0 with exactly one run, one claim and no release. `npm test` 175/175.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -1647,3 +1648,23 @@ InProgress decision, no held claim, thread name and the steering workflow input;
 mutates a copy back to `const status` and asserts the same run reports the crash and loses the
 decision. The mutation is asserted to apply so a refactor of that line fails loudly.
 Files: test/helpers/fake-gh.js, test/chat-session-main.test.js, STATUS.md, .factory/state.json
+
+### [T-073] Integration-test the dispatch claim lifecycle
+Status: DONE (PR #121)
+Source: docs/research/board-layer.md F4/D10 (claim lifecycle)
+Evidence:
+  $ npm test
+  ℹ tests 175 · pass 175 · fail 0   (exit 0)
+
+  $ node --test test/chat-session-main.test.js
+  ✔ --dispatch claims only when it dispatches, and a failed dispatch releases the claim (regression: F4)
+  ✔ --dispatch on success posts the claim and runs the workflow once
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+Acceptance: With --dispatch, a failed dispatch leaves a release comment (not a blocking claim) and a
+successful one leaves exactly one claim; both verified as real subprocesses.
+Fix: the fake gh scripts a failing `workflow run`. The failure test asserts exit 1, the
+not-on-default-branch classification, exactly three issue comments (claim, release with the exact
+key and reason, remedy) and that the claim is posted before the dispatch attempt. The success test
+asserts exit 0, one workflow run, one claim and no release.
+Files: test/chat-session-main.test.js, STATUS.md, .factory/state.json

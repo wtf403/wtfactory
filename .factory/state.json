@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 52,
-  "last_cycle_at": "2026-12-11T18:30:39.238Z",
-  "last_task": "T-072",
+  "cycle": 53,
+  "last_cycle_at": "2026-12-11T18:32:59.740Z",
+  "last_task": "T-073",
   "backlog": [
     {
       "id": "T-001",
@@ -1132,6 +1132,21 @@
       ],
       "updated_at": "2026-12-11T18:30:39.237Z",
       "notes": "test/helpers/fake-gh.js now answers the controller real calls (board GraphQL query, issue comments, pr list, run list, workflow run). test/chat-session-main.test.js spawns chat-session.mjs with GITHUB_REPOSITORY/FACTORY_NUMBER/PROJECT_URL and no FACTORY_STATUS hint: exit 0, no crash on stderr, decision act=true (run InProgress), claim not held, steerCount 1 and the steering input in the dispatch plan. Red proof: a mutated copy with the old const-status reassignment reports Assignment to constant variable and loses the decision; the mutation is asserted to apply. npm test 173/173. PR #120."
+    },
+    {
+      "id": "T-073",
+      "title": "Integration-test the dispatch claim lifecycle",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md F4/D10 (claim lifecycle)",
+      "status": "done",
+      "why": "The claim/release lifecycle was only unit-tested (claimState/decideClaim); main() writes the claim comment, dispatches, and on failure posts a release plus a remedy. Nothing exercised that wiring end to end.",
+      "acceptance": "A subprocess test with --dispatch asserts on failure: exit 1, claim comment before the dispatch attempt, a factory-release comment naming the key and reason, and the remedy; on success: exit 0, one workflow run, one claim, no release.",
+      "verify": [
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T18:32:59.740Z",
+      "notes": "Fake gh scripts a failing workflow run. Failure path asserts exit 1, stderr not-on-default-branch, exactly three issue comments (claim, release, remedy), the exact claim key o/r#7@no-head:codex:InProgress, and claim-before-dispatch ordering. Success path asserts exit 0, one workflow run, one claim, no release. npm test 175/175. PR #121."
     }
   ],
   "last_checks": {
