@@ -7,7 +7,7 @@
     "wtfactory": "bin/wtfactory.js"
   },
   "scripts": {
-    "test": "node --check bin/wtfactory.js && node --check lib/gh.js && node --check lib/board.js && node --check lib/app.js && node --check lib/arc.js && node --check lib/setup.js && node --check .github/factory/chat-session.mjs && node --check .github/factory/board-sync.mjs && node --check .github/factory/verifier.mjs && node --test test/*.test.js && npm --prefix broker test"
+    "test": "node --check bin/wtfactory.js && node --check lib/gh.js && node --check lib/board.js && node --check lib/app.js && node --check lib/arc.js && node --check lib/setup.js && node --check .github/factory/chat-session.mjs && node --check .github/factory/board-sync.mjs && node --check .github/factory/verifier.mjs && node --test test/*.test.js && npm --prefix broker ci --no-audit --no-fund --silent && npm --prefix broker test"
   },
   "dependencies": {
     "@clack/prompts": "^0.9.1",
