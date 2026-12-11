@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 60,
-  "last_cycle_at": "2026-12-11T19:40:07.811Z",
-  "last_task": null,
+  "cycle": 61,
+  "last_cycle_at": "2026-12-11T19:55:00.000Z",
+  "last_task": "T-081",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
       "title": "Make the release installer dry run real",
       "priority": "P2",
       "phase": 3,
-      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
+      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
       "status": "done",
       "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
       "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -1219,7 +1219,7 @@
       "title": "Fix the setup commit and verify the whole non-dry init end to end",
       "priority": "P0",
       "phase": 3,
-      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (§4 test gaps)",
+      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (\u00a74 test gaps)",
       "status": "done",
       "fixes_check": "npm-test",
       "why": "stepWorkflows passed plain path strings to setupCommitPaths, which mapped f.to -> undefined, so every real init died at git add after pushing nothing; no test drove the non-dry path, so it stayed hidden.",
@@ -1263,6 +1263,23 @@
       ],
       "updated_at": "2026-12-11T19:39:57.787Z",
       "notes": "The fake gh remembers the created PR in FAKE_GH_STATE, so the second run sees it exactly as GitHub would. The test asserts exit 0, \"Setup PR updated\", exactly one pr create, a replaced factory/setup branch and a clean cwd. Proven red by stubbing findOpenPr to return no PR."
+    },
+    {
+      "id": "T-081",
+      "title": "Verify the packed tarball actually runs the installer",
+      "priority": "P1",
+      "phase": 3,
+      "source": "FACTORY_GOAL.md acceptance #2 (npx path), docs/research/github-layer.md P0-3/P0-4",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "package.json files and the shipped templates were only checked as a list: nothing proved that the tarball npm would publish can actually run the CLI from an unrelated directory, which is the whole npx user path.",
+      "acceptance": "The tarball is installed into a temp node_modules and the CLI runs from an unrelated cwd: --version equals package.json, a dry-run init completes, and the cwd is not written to.",
+      "verify": [
+        "npm test",
+        "node --test test/package.test.js"
+      ],
+      "notes": "test/package.test.js: npm pack, extract as node_modules/wtfactory, symlink runtime deps from the checkout (offline), fake gh on PATH, run --version and init acme/demo --dry-run from an empty temp cwd; asserts shipped template/controller exist. Proven red by dropping .github/factory/chat-session.mjs from package.json files. npm test 182/182, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:55:00.000Z"
     }
   ],
   "last_checks": {

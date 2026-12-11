@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 58: T-078 the non-dry init is verified end to end, and its setup commit is fixed)
+Last updated: 2026-12-11 (cycle 61: T-081 the packed tarball is verified to run the installer)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -154,22 +154,28 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-077** the chat thread reaches the dispatched run (F16): `dispatchArgs` sent only `issue_number` and `steer`, so the AW prose promising "resume the same thread" had no thread to resume. It now takes `thread` and appends `-f thread=<name>` (`main()` passes `threadName(repo, number, harness)`); both workflow docs declare the `thread` input and Step 0 uses `inputs.thread` as the chat identity. `npm test` 179/179, `gh aw compile` 1 succeeded 0 warnings.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
+- **T-081** the published tarball is tested as a product, not just as a file list: `test/package.test.js`
+  runs `npm pack`, lays the tarball out as an installed `node_modules/wtfactory` (runtime deps symlinked
+  from the checkout, so it is offline), and runs the CLI from an unrelated cwd with a fake `gh`:
+  `--version` equals `package.json`, the shipped template and controller exist, a dry-run `init`
+  reaches "Dry run complete", and the cwd stays empty. Proven red by dropping
+  `.github/factory/chat-session.mjs` from `package.json files`. `npm test` 182/182.
 
 ## 1. Verified project snapshot
 
-- Branch `main`, HEAD `da9b7d8` (post-v0.1.34; a merge to `main` triggers the release workflow).
+- Branch `main`, HEAD after the v0.1.90 release (a merge to `main` triggers the release workflow).
   The tracked tree is clean. Untracked local directories (`ai-software-factory/`, `storybook/`,
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 134 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 182 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
   `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
   vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
   T-007, T-008, T-009, T-012 and T-026 in section 6.
-- `node bin/wtfactory.js --version` prints `0.1.34`, read from `package.json` (`createRequire`), so the CLI
+- `node bin/wtfactory.js --version` prints `0.1.90`, read from `package.json` (`createRequire`), so the CLI
   and package version cannot drift again. See the T-002 entry in section 6.
 - `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git); kubectl/helm are
   reported as informational rows because they are only needed on the ARC cluster host.
@@ -257,12 +263,14 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 60 shipped T-080 (the init re-run path now has a real end-to-end regression test) after
+Cycle 61 shipped T-081 (the packed tarball is now tested as an installed product, not just a file
+list). Cycle 60 shipped T-080 (the init re-run path has a real end-to-end regression test) and
 cycle 59 shipped T-079 (the ARC runner image is pinned by digest).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
-choices (e.g. node selection for the runner pod is a scheduling preference), so the next cycle
-should either take one of those or re-audit a report against `main` first.
+choices, so the next cycle should either take one of those, re-audit a report against `main`, or
+start the roadmap Phase 3 verifier (an independent Test-phase job), which is the last substantial
+unimplemented item but needs a design decision and a live run to verify.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
@@ -1836,6 +1844,29 @@ as updated, runs `pr create` exactly once, and replaces the setup branch.
 Fix: The fake `gh` now remembers the created PR in `FAKE_GH_STATE`, so a second run sees it exactly as
 GitHub would. The new test drives init twice and asserts exit 0, "Setup PR updated", exactly one
 `pr create`, a replaced `factory/setup` branch and a clean cwd. Proven red by stubbing `findOpenPr`.
-Files: test/init-e2e.test.js, test/helpers/fake-install-gh.js, STATUS.md, .factory/state.json
+### [T-081] Verify the packed tarball actually runs the installer
+Status: DONE
+Source: FACTORY_GOAL.md acceptance #2 (the npx path), docs/research/github-layer.md P0-3/P0-4 (package contents)
+Evidence:
+  $ node --test test/package.test.js
+  ✔ the packed tarball runs the installer from an unrelated cwd (836ms)
+
+  $ # proven red: .github/factory/chat-session.mjs removed from package.json files
+  ✖ the packed tarball runs the installer from an unrelated cwd
+    AssertionError [ERR_ASSERTION]: controller ships in the tarball
+
+  $ npm test
+  ℹ tests 182 · pass 182 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                            → All good (exit 0)
+Acceptance: The tarball npm would publish is installed into a temp node_modules and the CLI runs from
+an unrelated cwd: --version equals package.json, a dry-run init completes, and the cwd is not written to.
+Fix: `test/package.test.js` runs `npm pack`, extracts the tarball as `node_modules/wtfactory`, symlinks
+the runtime deps from the checkout (offline, same tree), puts the fake installer `gh` on PATH, and runs
+`--version` plus `init acme/demo --dry-run --app wtfactory` from an empty temp cwd. It also asserts the
+shipped template and controller exist inside the install, so a `files` regression fails here as well
+as in the manifest test. Skipped on Windows (symlink/tar).
+Files: test/package.test.js, STATUS.md, .factory/state.json
 
 
