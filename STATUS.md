@@ -2006,13 +2006,24 @@ Files: .github/factory/board-sync.mjs, .github/factory/verifier.mjs,
 .github/workflows/factory-board-sync.yml, test/board-sync.test.js, test/verifier.test.js
 
 ### [T-087] One busy board item starves the scheduled scan
-Status: OPEN
+Status: DONE (PR #128, merged)
 Source: self-directed audit of .github/factory/chat-session.mjs:236-253, 644-651
-Why: the scan picks one item, checks live run/claim for it only and returns on a skip, so while one
-item runs (or holds a claim for up to the 2 h TTL) every scan dispatches nothing even when other
-items are idle.
+Evidence:
+  $ npm test
+  ℹ tests 204 · pass 204 · fail 0   (exit 0)
+  $ node --test test/chat-session.test.js
+  ℹ tests 31 · pass 31 · fail 0   (exit 0)
+  $ node --test test/chat-session-main.test.js
+  ℹ tests 6 · pass 6 · fail 0   (exit 0)
+  PR #128: verify pass, Install & Test (18/20/22) pass
+Fix: the scan picked one item, checked live run/claim for it only and returned on a skip, so while
+one item ran (or held a claim for up to the 2 h TTL) every scan dispatched nothing even when other
+items were idle. `scanQueue` now returns every candidate in phase/priority order and the scan tries
+them in turn (resetting per-item state between candidates), dispatching the first one
+`decideClaim` accepts; the job summary is written for the final attempt or the one that acted.
 Acceptance: the scan tries the next candidate when one item is skipped, with a regression test that
 dispatches an idle item while another is running.
+Files: .github/factory/chat-session.mjs, test/chat-session.test.js, test/chat-session-main.test.js
 
 ### [T-088] Re-running init after merging the setup PR aborts with a raw git error
 Status: OPEN
