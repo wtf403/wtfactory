@@ -109,7 +109,11 @@ One in-work pull request is one live chat.
 ```text
 TODO -> Analytics -> InProgress -> Test -> Review -> Completed
    \         |            |           |          |
-    `--> Blocked (with reason, bounced to Analytics by a human drag)
+    `--> blocked (a label + reason; a human moves the card back)
+
+Status columns are matched case-insensitively (`in progress` == `InProgress`).
+`Blocked` is a label convention, not a Status column: an item in an unknown
+column gets a needs-info comment and a failed run instead of stopping silently.
 ```
 
 Board movement is done by humans dragging cards. The agent reads Status,

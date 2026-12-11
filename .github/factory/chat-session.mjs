@@ -24,6 +24,25 @@ export const RELEASE_PREFIX = '<!-- factory-release:';
 export const PHASES = ['Analytics', 'InProgress', 'Test', 'Review'];
 export const STATUSES = ['TODO', 'Analytics', 'InProgress', 'Test', 'Review', 'Completed'];
 export const SESSION_WORKFLOW = 'factory.lock.yml';
+
+/**
+ * Canonical board Status for a raw value. Board columns are human-edited, so
+ * `in progress`, `In Progress` and `INPROGRESS` all mean `InProgress`; an
+ * unrecognized value is returned trimmed (and later treated as unknown, loudly).
+ */
+export function normalizeStatus(value) {
+  const raw = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  // Compare without spaces or case so "In Progress" and "INPROGRESS" both
+  // resolve to the canonical column name.
+  const folded = raw.toLowerCase().replace(/\s+/g, '');
+  return STATUSES.find((s) => s.toLowerCase() === folded) || raw;
+}
+
+/** Is this a Status the controller knows how to act on? */
+export function isKnownStatus(value) {
+  return STATUSES.includes(normalizeStatus(value));
+}
 /** A held claim older than this no longer blocks a fresh run (2x the 60-min AW timeout). */
 export const CLAIM_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -146,6 +165,7 @@ export function claimState(comments, key, { now = Date.now(), ttlMs = CLAIM_TTL_
 
 /** Pure policy: should this run act? */
 export function decideClaim({ status, currentKey, heldKey, liveRun, heldAgeMs = 0, ttlMs = CLAIM_TTL_MS }) {
+  status = normalizeStatus(status);
   if (!status) return { act: false, reason: 'no board status resolved' };
   if (status === 'TODO' || status === 'Completed') {
     return { act: false, reason: `status ${status} is not actionable` };
@@ -162,7 +182,7 @@ export function decideClaim({ status, currentKey, heldKey, liveRun, heldAgeMs = 
 /** Which board item a scan should pick, and in what order. */
 export function pickScanItem(items) {
   for (const want of ['InProgress', 'Test', 'Review', 'Analytics']) {
-    const hit = (items || []).find((i) => i && i.status === want);
+    const hit = (items || []).find((i) => i && normalizeStatus(i.status) === want);
     if (hit) return hit;
   }
   return null;
@@ -189,7 +209,7 @@ export function statusFromProjectItems(payload, issue) {
   for (const node of conn?.items?.nodes || []) {
     if (!node || !node.content || Number(node.content.number) !== Number(issue)) continue;
     for (const fv of node.fieldValues?.nodes || []) {
-      if (fv && fv.field && fv.field.name === 'Status' && fv.name) return fv.name;
+      if (fv && fv.field && fv.field.name === 'Status' && fv.name) return normalizeStatus(fv.name);
     }
     return null;
   }
@@ -205,7 +225,7 @@ export function itemsFromProjectPayload(payload) {
     if (number === undefined || number === null) continue;
     let status = null;
     for (const fv of node.fieldValues?.nodes || []) {
-      if (fv && fv.field && fv.field.name === 'Status' && fv.name) { status = fv.name; break; }
+      if (fv && fv.field && fv.field.name === 'Status' && fv.name) { status = normalizeStatus(fv.name); break; }
     }
     out.push({ number: Number(number), status });
   }
@@ -393,6 +413,17 @@ function main() {
         throw new Error(failure);
       }
     }
+  }
+
+  // An unrecognized column name (typo, renamed column, or a "Blocked" column
+  // that is really a label convention) used to stop the item silently forever.
+  if (status && !isKnownStatus(status)) {
+    const msg = `Unknown board Status ${JSON.stringify(status)} for #${number}: expected one of ${STATUSES.join(', ')}. Rename the column or move the item ("Blocked" is a label, not a Status).`;
+    console.error(msg);
+    if (has('--dispatch') && !comments.some((c) => String((c && c.body) || '').includes(msg))) {
+      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', msg]);
+    }
+    throw new Error(msg);
   }
 
   // Resolve the delivery head from the task branch's pull request, when one
