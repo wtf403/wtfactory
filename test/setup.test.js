@@ -76,7 +76,8 @@ test('gatewayPolicy rejects non-http schemes and junk', () => {
 
 test('gatewayHost reduces a gateway URL to the bare host allowed by network.allowed', () => {
   assert.equal(gatewayHost('https://gw.example.com/v1'), 'gw.example.com');
-  assert.equal(gatewayHost('http://127.0.0.1:8080/v1'), '127.0.0.1');
+  // loopback is gh-aw's `local` ecosystem id (a raw IP or [::1] is rejected)
+  assert.equal(gatewayHost('http://127.0.0.1:8080/v1'), 'local');
   assert.equal(gatewayHost('gw.example.com:9000/v1'), 'gw.example.com');
 });
 
