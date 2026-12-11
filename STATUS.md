@@ -95,6 +95,12 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   target repo has none, so a tuned policy is never overwritten.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- **T-061** the board-sync workflow never started: all 26 runs were 0-job startup failures. `on.workflow_run`
+  had no `workflows:` list, which GitHub rejects when parsing the whole workflow. Added the upstream
+  list (Release, Autonomous development process) and `workflow_dispatch`; a dispatch now creates the
+  sync job. It still stops at the fail-closed preflight because this repo has no Projects-capable
+  `GH_AW_GITHUB_TOKEN` secret (only NPM_TOKEN, OPENAI_API_KEY, PI_PROVIDER_API_KEY), which a human
+  must provision.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -210,6 +216,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
+- **T-061** board sync startup is fixed, but the repo has no Projects-capable `GH_AW_GITHUB_TOKEN` secret, so the fail-closed preflight stops the job (human credential decision).
 
 ## 6. Task log
 
@@ -1426,3 +1433,33 @@ when the target repo has none; the repo's own policy keeps the dark-factory defa
 Files: .github/factory/board-sync.mjs, lib/setup.js, templates/factory-policy.yml,
 .github/factory-policy.yml, .github/factory/README.md, docs/ANALYSIS.md, test/board-sync.test.js,
 test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-061] Make the board-sync workflow start at all
+Status: BLOCKED (startup bug fixed; a credential is missing)
+Source: live run failure on every trigger since the workflow was installed
+Evidence:
+  $ gh run list --workflow factory-board-sync.yml --limit 20
+  20/20 runs: conclusion failure, event push, 0s, 0 jobs ("workflow file issue")
+
+  $ gh workflow run factory-board-sync.yml
+  HTTP 422: failed to parse workflow: `on.workflow_run` does not reference any workflows.
+
+  # after adding workflows: [Release, Autonomous development process] and workflow_dispatch
+  $ gh workflow run factory-board-sync.yml
+  https://github.com/wtf403/wtfactory/actions/runs/48836577608
+  $ gh run view 48836577608
+  X sync in 10s
+    ✓ Run actions/checkout@v4
+    X preflight (fail closed: the board needs a Projects-capable token)
+
+  $ gh secret list
+  NPM_TOKEN · OPENAI_API_KEY · PI_PROVIDER_API_KEY   (no GH_AW_GITHUB_TOKEN)
+  $ gh variable list
+  PROJECT_URL  https://github.com/users/wtf403/projects/30
+Acceptance: The board sync starts a job on its events and completes a sync against the live board.
+Fix: `on.workflow_run` gained an explicit `workflows:` list (GitHub rejects the whole workflow at
+startup without one, which also killed the pull_request/issues triggers) and `workflow_dispatch` for
+manual runs. Verified: the dispatch run creates the sync job where every previous run had none.
+Blocked: the repo has no `GH_AW_GITHUB_TOKEN` (a Projects-capable token), so the fail-closed
+preflight stops the job. Provisioning that secret is a human credential decision.
+Files: .github/workflows/factory-board-sync.yml, STATUS.md, .factory/state.json

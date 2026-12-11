@@ -5,7 +5,7 @@
   "status": "STATUS.md",
   "cycle": 47,
   "last_cycle_at": "2026-12-11T17:25:00.000Z",
-  "last_task": "T-060",
+  "last_task": "T-061",
   "backlog": [
     {
       "id": "T-001",
@@ -944,6 +944,23 @@
       ],
       "notes": "board-sync.mjs reads .github/factory-policy.yml (parsePolicy/matchesPath/policyReview): max merge risk, max changed lines and protected paths; a violating PR goes to Review and Blocker Reason, a stale policy blocker is cleared, an unreadable file list fails closed. Installer writes the default policy only when the target repo has none. npm test 155/155, init dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T17:25:00.000Z"
+    },
+    {
+      "id": "T-061",
+      "title": "Make the board-sync workflow start at all",
+      "priority": "P1",
+      "phase": 5,
+      "source": "live run failure on every push since install",
+      "status": "blocked",
+      "why": "factory-board-sync.yml produced a 0-job startup failure on every triggering event (26/26 runs), so the delivery-event Status/CI/Merge Risk writes never ran in this repo.",
+      "acceptance": "The board sync starts a job on its events and completes a sync against the live board.",
+      "verify": [
+        "gh workflow run factory-board-sync.yml",
+        "gh run list --workflow factory-board-sync.yml"
+      ],
+      "blocked_by": "GH_AW_GITHUB_TOKEN (a Projects-capable token) is not set on the repo; only a human can provision that credential. PROJECT_URL is set.",
+      "notes": "Root cause found and fixed: on.workflow_run without a workflows: list makes GitHub reject the whole workflow at startup (gh workflow run returned HTTP 422 'failed to parse workflow: on.workflow_run does not reference any workflows'). Added workflows: [Release, Autonomous development process] and workflow_dispatch. Verified: dispatch run 48836577608 now creates the sync job (previously 0 jobs); it stops at the fail-closed preflight because the token secret is missing.",
+      "updated_at": "2026-12-11T17:40:00.000Z"
     }
   ],
   "last_checks": {
