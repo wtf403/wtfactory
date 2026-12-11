@@ -46,11 +46,23 @@ const cmd = args[0];
 if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { help(); process.exit(0); }
 if (cmd === '--version' || cmd === '-v') { console.log(VERSION); process.exit(0); }
 
+// `--name value` or `--name=value`; a valueless flag is boolean true.
 const flag = (n, d) => {
+  const inline = args.find((a) => a.startsWith(`--${n}=`));
+  if (inline !== undefined) return inline.slice(n.length + 3);
   const i = args.indexOf(`--${n}`);
   if (i === -1) return d;
   const v = args[i + 1];
   if (!v || v.startsWith('--')) return true;
+  return v;
+};
+// A flag that must carry a value: `--app` alone is an error, never the string "true".
+const value = (n, d) => {
+  const v = flag(n, d);
+  if (v === true || v === '') {
+    console.error(`--${n} needs a value`);
+    process.exit(1);
+  }
   return v;
 };
 
@@ -74,13 +86,13 @@ async function doctor() {
 }
 
 async function cmdBoard() {
-  const owner = flag('owner');
+  const owner = value('owner');
   if (!owner) { console.error('Usage: npx wtfactory board --owner LOGIN'); process.exit(1); }
   s.intro('wtfactory board');
   const missing = preflight({ aw: false, scopes: flag('dry-run', false) ? [] : ['project'] });
   if (missing.length) { s.log.error(`Missing: ${missing.join(', ')}`); process.exit(1); }
   try {
-    const proj = await stepBoard({ owner, title: flag('board-title', 'Agent Factory'), dry: flag('dry-run', false) });
+    const proj = await stepBoard({ owner, title: value('board-title', 'Agent Factory'), dry: flag('dry-run', false) });
     s.outro(`Board: ${proj.url}`);
   } catch (e) {
     s.log.error(e.message);
@@ -90,7 +102,7 @@ async function cmdBoard() {
 }
 
 async function cmdArc() {
-  const org = flag('org');
+  const org = value('org');
   const usage = () => console.error(`Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label]
        [--namespace ns] [--runner-group g] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
        [--force]
@@ -98,8 +110,8 @@ async function cmdArc() {
 Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
   if (flag('help', false)) { usage(); process.exit(0); }
   if (!org) { usage(); process.exit(1); }
-  const label = flag('runner', 'arc-factory');
-  const repo = flag('repo', null);
+  const label = value('runner', 'arc-factory');
+  const repo = value('repo', null);
   s.intro('wtfactory arc');
   const { writeScaleSet, helmInstructions, githubConfigUrlFor } = await import('../lib/arc.js');
   let url;
@@ -110,10 +122,10 @@ Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
       run: (owner) => gh(['api', `users/${owner}`, '--jq', '.type'], {}).stdout,
     });
   } catch (e) { s.log.error(e.message); process.exit(1); }
-  const namespace = flag('namespace', 'arc-runners');
-  const runnerGroup = flag('runner-group', null);
-  const maxRunners = flag('max-runners', 8);
-  const containerMode = flag('container-mode', 'dind');
+  const namespace = value('namespace', 'arc-runners');
+  const runnerGroup = value('runner-group', null);
+  const maxRunners = value('max-runners', 8);
+  const containerMode = value('container-mode', 'dind');
   let p;
   try {
     p = writeScaleSet(process.cwd(), { githubConfigUrl: url, setName: label, namespace, runnerGroup, maxRunners, containerMode }, { force: Boolean(flag('force', false)) });
@@ -129,12 +141,12 @@ async function cmdInit() {
   const dry = Boolean(flag('dry-run', false));
   const yes = Boolean(flag('yes', false));
   const opts = {
-    appSlug: flag('app', DEFAULT_APP_SLUG),
-    runnerLabel: flag('runner', 'arc-factory'),
-    boardTitle: flag('board-title', 'Agent Factory'),
-    piBase: flag('pi-base', process.env.PI_PROVIDER_BASE_URL || ''),
-    piModel: flag('pi-model', process.env.PI_MODEL || 'claude-sonnet-4.5'),
-    boardUrl: flag('board-url', null),
+    appSlug: value('app', DEFAULT_APP_SLUG),
+    runnerLabel: value('runner', 'arc-factory'),
+    boardTitle: value('board-title', 'Agent Factory'),
+    piBase: value('pi-base', process.env.PI_PROVIDER_BASE_URL || ''),
+    piModel: value('pi-model', process.env.PI_MODEL || 'claude-sonnet-4.5'),
+    boardUrl: value('board-url', null),
   };
   s.intro(`wtfactory init ${repo}${dry ? ' (dry run)' : ''}`);
   // No built-in model gateway: a default endpoint would ship the user's model
@@ -164,7 +176,7 @@ async function cmdInit() {
   }
   const owner = repo.split('/')[0];
 
-  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)), yes, manifestCode: flag('manifest-code', null) });
+  const app = await stepApp({ appSlug: opts.appSlug, dry, skip: Boolean(flag('no-app', false)), yes, manifestCode: value('manifest-code', null) });
   let boardUrl = opts.boardUrl;
   if (!boardUrl) {
     try {
@@ -177,7 +189,7 @@ async function cmdInit() {
     }
   } else s.log.message(`Reusing board: ${boardUrl}`);
 
-  const namespace = flag('namespace', 'arc-runners');
+  const namespace = value('namespace', 'arc-runners');
   let wf = null;
   let secrets = {};
   let label = opts.runnerLabel;
@@ -193,9 +205,9 @@ async function cmdInit() {
       installationId: app.installationId,
       force: Boolean(flag('force', false)),
       namespace,
-      runnerGroup: flag('runner-group', null),
-      maxRunners: flag('max-runners', 8),
-      containerMode: flag('container-mode', 'dind'),
+      runnerGroup: value('runner-group', null),
+      maxRunners: value('max-runners', 8),
+      containerMode: value('container-mode', 'dind'),
     });
   } catch (e) {
     // A partial install must still say what succeeded before it failed.
