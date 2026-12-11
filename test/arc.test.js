@@ -107,6 +107,20 @@ test('renderScaleSet rejects invalid container modes, maxRunners and namespaces'
   assert.throws(() => renderScaleSet({ ...base, runnerGroup: 'g\nx' }), /runnerGroup/);
 });
 
+// The config URL lands inside a double-quoted YAML scalar. An unvalidated
+// quote/newline injected arbitrary keys into the scale set (A12).
+test('renderScaleSet rejects a config URL that would inject YAML (regression: A12)', () => {
+  assert.throws(() => renderScaleSet({ githubConfigUrl: 'https://github.com/o"\nruns-on: self-hosted' }), /githubConfigUrl/);
+  assert.throws(() => renderScaleSet({ githubConfigUrl: 'javascript:alert(1)' }), /githubConfigUrl/);
+  assert.throws(() => renderScaleSet({ githubConfigUrl: 'not-a-url' }), /githubConfigUrl/);
+});
+
+test('githubConfigUrlFor rejects an owner/repo that is not a GitHub slug (regression: A12)', () => {
+  assert.throws(() => githubConfigUrlFor({ owner: 'o', repo: 'o/r"\nruns-on: x' }), /invalid repository/);
+  assert.throws(() => githubConfigUrlFor({ owner: 'o"x', run: () => 'Organization' }), /invalid GitHub owner/);
+  assert.throws(() => githubConfigUrlFor({ owner: 'o', repo: 'only-owner' }), /invalid repository/);
+});
+
 test('namespace is used by the scale set header and the helm runbook', () => {
   const ns = 'runners-prod';
   assert.match(renderScaleSet({ ...base, namespace: ns }), new RegExp(`kubectl create secret generic arc-github-secret -n ${ns}`));

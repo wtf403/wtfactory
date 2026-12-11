@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 42: T-055 shipped)
+Last updated: 2026-12-11 (cycle 43: T-056 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -72,6 +72,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-055** template drift (F10): the shipped `templates/factory.md` now carries the Chat session
   model section and the `factory` label the repo's own workflow had; a regression test renders the
   template and fails on any prose drift from `.github/workflows/factory.md`.
+- **T-056** scale-set input validation (A12 remainder): `githubConfigUrl` is validated (single
+  line, no quotes, http(s) URL) before it enters the YAML, and `githubConfigUrlFor` rejects a
+  non-slug owner/repo, so a crafted `--org`/`--repo` can no longer inject keys into `arc-scaleset.yaml`.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -1285,3 +1288,22 @@ and compares everything after the frontmatter to `.github/workflows/factory.md`,
 per-install `Board project:`/`Harness:` lines and normalizing whitespace. The lock was recompiled.
 Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml,
 test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-056] Validate githubConfigUrl before it enters the scale set
+Status: DONE
+Source: docs/research/arc-runner.md (A12)
+Evidence:
+  $ npm test
+  ✔ renderScaleSet rejects a config URL that would inject YAML (regression: A12)
+  ✔ githubConfigUrlFor rejects an owner/repo that is not a GitHub slug (regression: A12)
+  ℹ tests 146 · pass 146 · fail 0   (exit 0)
+
+  $ node bin/wtfactory.js arc --org wtf403 --repo wtf403/wtfactory --runner t-runner
+  ◆  Wrote .../arc-scaleset.yaml (githubConfigUrl: https://github.com/wtf403/wtfactory)
+  githubConfigUrl: "https://github.com/wtf403/wtfactory"
+Acceptance: A config URL containing a quote/newline (or not being an http(s) URL) is rejected, and
+owner/repo must be a GitHub slug.
+Fix: `configUrlValue()` applies the existing `tokenValue` guard plus a URL/protocol check before
+`__GITHUB_CONFIG_URL__` is substituted; `githubConfigUrlFor()` validates the owner login and
+OWNER/REPO shape (single slash, repo charset) before building the URL.
+Files: lib/arc.js, test/arc.test.js, STATUS.md, .factory/state.json
