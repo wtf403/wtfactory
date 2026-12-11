@@ -195,6 +195,34 @@ test('a scheduled scan picks the highest-priority phase off the board', () => {
   );
 });
 
+test('the board read follows every page, so an item past the first page is not dropped', () => {
+  const page = (nums, pageInfo) => ({
+    data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo,
+      nodes: nums.map((n) => ({ content: { number: n }, fieldValues: { nodes: [{ name: 'InProgress', field: { name: 'Status' } }] } })),
+    } } } },
+  });
+  const calls = [];
+  const run = (args) => {
+    calls.push(args.join(' '));
+    const after = (args.find((a) => a.startsWith('after=')) || '').slice('after='.length);
+    if (!after) return page([1, 2], { hasNextPage: true, endCursor: 'c1' });
+    if (after === 'c1') return page([101], { hasNextPage: false, endCursor: 'c2' });
+    throw new Error(`unexpected cursor ${after}`);
+  };
+  const url = 'https://github.com/orgs/o/projects/9';
+  assert.match(boardStatusQuery('organization'), /items\(first:100, after:\$after\)/);
+  assert.match(boardStatusQuery('organization'), /pageInfo\{hasNextPage endCursor\}/);
+  assert.deepEqual(readBoard({ projectUrl: url, run }).map((i) => i.number), [1, 2, 101]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /after=c1/);
+  // A page that claims another page but has no usable cursor stops the walk.
+  let n = 0;
+  const broken = () => { n += 1; return page([7], { hasNextPage: true, endCursor: '' }); };
+  assert.deepEqual(readBoard({ projectUrl: url, run: broken }).map((i) => i.number), [7]);
+  assert.equal(n, 1);
+});
+
 test('a fresh claim is held', () => {
   const now = Date.parse('2026-12-11T12:00:00Z');
   const state = claimState([{ body: claimComment(KEY), created_at: '2026-12-11T11:50:00Z' }], KEY, { now });
