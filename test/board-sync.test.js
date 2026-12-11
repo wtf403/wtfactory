@@ -23,6 +23,8 @@ import {
   parseProjectUrl,
   boardQuery,
   parseBoard,
+  readBoardPages,
+  readItemFieldValues,
   singleSelectArgs,
   textArgs,
   syncBoard,
@@ -440,4 +442,38 @@ test('syncBoard reads every field-value page, so Status past the first page is s
   assert.equal(out.number, 5);
   assert.deepEqual(out.written, ['Status=Completed']);
   assert.equal(calls.filter((c) => c.includes('id=I1')).length, 1);
+});
+
+test('the sync board query asks for every label and field GitHub will serve (T-092)', () => {
+  for (const kind of ['organization', 'user']) {
+    const q = boardQuery(kind);
+    assert.match(q, /fields\(first:100\)/, 'field ids and option ids are read at the maximum');
+    assert.match(q, /labels\(first:100\)/, 'the blocked label cannot fall past the first page');
+    assert.doesNotMatch(q, /labels\(first:20\)/);
+  }
+});
+
+test('a sync board read that hits its page cap says so (T-092)', () => {
+  const url = 'https://github.com/orgs/o/projects/9';
+  let n = 0;
+  const endless = () => ({
+    data: { organization: { projectV2: { id: 'P1', fields: { nodes: [] }, items: {
+      pageInfo: { hasNextPage: true, endCursor: `c${++n}` },
+      nodes: [{ id: `I${n}`, content: { number: n }, fieldValues: { pageInfo: { hasNextPage: false }, nodes: [] } }],
+    } } } },
+  });
+  const warnings = [];
+  const pages = readBoardPages({ projectUrl: url, run: endless, maxPages: 2, log: (m) => warnings.push(m) });
+  assert.equal(pages.length, 2);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /2-page cap/);
+
+  // The nested field-value walk reports its own cap the same way.
+  const item = { id: 'I1', fieldValues: { pageInfo: { hasNextPage: true, endCursor: 'f1' }, nodes: [] } };
+  let f = 0;
+  const fieldRun = () => ({ data: { node: { fieldValues: { pageInfo: { hasNextPage: true, endCursor: `f${++f + 1}` }, nodes: [] } } } });
+  const fieldWarnings = [];
+  readItemFieldValues(item, { run: fieldRun, maxPages: 2, log: (m) => fieldWarnings.push(m) });
+  assert.equal(fieldWarnings.length, 1);
+  assert.match(fieldWarnings[0], /field values stopped at the 2-page cap/);
 });

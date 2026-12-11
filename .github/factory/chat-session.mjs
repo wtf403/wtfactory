@@ -278,9 +278,17 @@ export function parseProjectUrl(url) {
  */
 const FIELD_VALUE_NODES = '... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2FieldCommon{name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{name}}}';
 
-/** GraphQL document that reads Status, Priority, labels and open/closed state for every item of one project. */
+/**
+ * GraphQL document that reads Status, Priority, labels and open/closed state for every item of one project.
+ *
+ * Every nested list asks for GitHub's per-connection maximum (100): a
+ * `labels(first:20)` silently dropped the `blocked` label of a heavily labeled
+ * issue (so the scan would dispatch it), and `fields(first:50)` could lose a
+ * field id. The item and field-value connections carry their own cursors and
+ * are followed; the fields/labels lists are read at the maximum.
+ */
 export function boardStatusQuery(kind) {
-  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number state labels(first:20){nodes{name}}}} fieldValues(first:100){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}}}`;
+  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:100){nodes{... on ProjectV2FieldCommon{id name}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number state labels(first:100){nodes{name}}}} fieldValues(first:100){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}}}`;
 }
 
 /** GraphQL document that reads the next page of one item's field values. */
@@ -373,7 +381,7 @@ function mergeBoardPages(pages) {
  * decision input. The remaining pages are read by item id while hasNextPage is
  * true; a page without a usable cursor stops the walk instead of looping.
  */
-export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) {
+export function readItemFieldValues(node, { run = ghJson, maxPages = 20, log = (m) => console.error(m) } = {}) {
   const fv = node?.fieldValues;
   if (!fv || !node?.id) return node;
   fv.nodes = fv.nodes || [];
@@ -396,6 +404,9 @@ export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) 
     info = next;
     after = next.endCursor;
   }
+  // The cap was hit with another page pending: say so instead of returning a
+  // partial item as if it were complete.
+  if (info.hasNextPage) log(`item ${node.id}: field values stopped at the ${maxPages}-page cap, later values were not read`);
   return node;
 }
 
@@ -406,7 +417,7 @@ export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) 
  * already on the board as duplicates. Pages are followed while hasNextPage is
  * true; a page without a usable cursor stops the walk instead of looping.
  */
-export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
+export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50, log = (m) => console.error(m) }) {
   const coords = parseProjectUrl(projectUrl);
   if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
   const pages = [];
@@ -426,12 +437,15 @@ export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
     const conn = CONN(payload) || null;
     // Field values are a nested connection with their own cursor: finish each
     // item before the page counts as read.
-    for (const node of conn?.items?.nodes || []) readItemFieldValues(node, { run });
+    for (const node of conn?.items?.nodes || []) readItemFieldValues(node, { run, log });
     pages.push(conn);
     const info = conn?.items?.pageInfo || {};
     if (!info.hasNextPage || !info.endCursor || info.endCursor === after) return pages;
     after = info.endCursor;
   }
+  // A scan that silently read half a board would make decisions on half the
+  // queue (and admission could re-add items it never saw): say it out loud.
+  log(`board read stopped at the ${maxPages}-page cap: later items were not read`);
   return pages;
 }
 
@@ -803,7 +817,9 @@ function main() {
     // exists, so a new push re-arms the claim instead of blocking forever.
     if (!headSha) {
       try {
-        const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--json', 'headRefOid,url']) || [];
+        // An explicit limit: gh pages at 30 by default, and a truncated list
+        // here would hide the pull request (and so the head the claim is keyed by).
+        const prs = ghJson(['pr', 'list', '--repo', repo, '--head', 'task-' + number, '--state', 'all', '--limit', '100', '--json', 'headRefOid,url']) || [];
         if (prs[0] && prs[0].headRefOid) headSha = prs[0].headRefOid;
         if (prs[0] && prs[0].url) prUrl = prs[0].url;
       } catch { /* no pull request yet */ }
@@ -814,8 +830,10 @@ function main() {
     let liveRun = false;
     try {
       // Only a run for *this* item blocks it. Per-item serialization is also
-      // enforced by the workflow's own concurrency group.
-      const runs = ghJson(['run', 'list', '--repo', repo, '--workflow', SESSION_WORKFLOW, '--status', 'in_progress', '--json', 'databaseId,name,displayTitle,url']) || [];
+      // enforced by the workflow's own concurrency group. The limit is explicit
+      // (gh pages at 30 by default): a live run missing from a truncated list
+      // would let a second agent dispatch onto the same branch.
+      const runs = ghJson(['run', 'list', '--repo', repo, '--workflow', SESSION_WORKFLOW, '--status', 'in_progress', '--limit', '200', '--json', 'databaseId,name,displayTitle,url']) || [];
       liveRun = runs.some((r) => runBelongsToItem(r, number));
     } catch { /* no runs yet */ }
 

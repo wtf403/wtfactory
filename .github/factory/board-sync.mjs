@@ -366,9 +366,14 @@ const FIELD_VALUE_NODES = '... on ProjectV2ItemFieldSingleSelectValue{name field
  * GraphQL document that reads the project id, each field with its single-select
  * option ids (a Status write needs the option id, not the option name) and every
  * item's Status, labels, PR and CI Status.
+ *
+ * The fields and labels lists ask for GitHub's per-connection maximum (100): a
+ * `blocked` label past the old 20-label cap would let the sync overwrite a
+ * human's decision, and a field id past the old 50-field cap would silently
+ * skip its write.
  */
 export function boardQuery(kind) {
-  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:50){nodes{... on ProjectV2FieldCommon{id name} ... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number labels(first:20){nodes{name}}}} fieldValues(first:100){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}}}`;
+  return `query($owner:String!,$num:Int!,$after:String){${kind}(login:$owner){projectV2(number:$num){id fields(first:100){nodes{... on ProjectV2FieldCommon{id name} ... on ProjectV2SingleSelectField{id name options{id name}}}} items(first:100, after:$after){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number labels(first:100){nodes{name}}}} fieldValues(first:100){pageInfo{hasNextPage endCursor} nodes{${FIELD_VALUE_NODES}}}}}}}}`;
 }
 
 /** GraphQL document that reads the next page of one item's field values. */
@@ -430,7 +435,7 @@ function mergeBoardPages(pages) {
  * Remaining pages are read by item id while hasNextPage is true; a page without
  * a usable cursor stops the walk instead of looping.
  */
-export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) {
+export function readItemFieldValues(node, { run = ghJson, maxPages = 20, log = (m) => console.error(m) } = {}) {
   const fv = node?.fieldValues;
   if (!fv || !node?.id) return node;
   fv.nodes = fv.nodes || [];
@@ -453,6 +458,9 @@ export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) 
     info = next;
     after = next.endCursor;
   }
+  // The cap was hit with another page pending: say so instead of returning a
+  // partial item as if it were complete.
+  if (info.hasNextPage) log(`item ${node.id}: field values stopped at the ${maxPages}-page cap, later values were not read`);
   return node;
 }
 
@@ -463,7 +471,7 @@ export function readItemFieldValues(node, { run = ghJson, maxPages = 20 } = {}) 
  * never move. Pages are followed while hasNextPage is true; a page without a
  * usable cursor stops the walk instead of looping.
  */
-export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
+export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50, log = (m) => console.error(m) }) {
   const coords = parseProjectUrl(projectUrl);
   if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
   const pages = [];
@@ -483,12 +491,15 @@ export function readBoardPages({ projectUrl, run = ghJson, maxPages = 50 }) {
     const conn = CONN(payload) || null;
     // Field values are a nested connection with their own cursor: finish each
     // item before the page counts as read.
-    for (const node of conn?.items?.nodes || []) readItemFieldValues(node, { run });
+    for (const node of conn?.items?.nodes || []) readItemFieldValues(node, { run, log });
     pages.push(conn);
     const info = conn?.items?.pageInfo || {};
     if (!info.hasNextPage || !info.endCursor || info.endCursor === after) return pages;
     after = info.endCursor;
   }
+  // A sync that silently read half a board could leave a delivery unrecorded:
+  // say it out loud instead of returning the pages as if they were all.
+  log(`board read stopped at the ${maxPages}-page cap: later items were not read`);
   return pages;
 }
 
