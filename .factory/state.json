@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 30,
-  "last_cycle_at": "2026-12-11T16:10:00.000Z",
-  "last_task": "T-043",
+  "cycle": 31,
+  "last_cycle_at": "2026-12-11T16:35:00.000Z",
+  "last_task": "T-044",
   "backlog": [
     {
       "id": "T-001",
@@ -673,6 +673,22 @@
       ],
       "notes": "itemNumber() trims and rejects non-digits (empty stays empty), applied to FACTORY_NUMBER/FACTORY_ISSUE and the scanned item number before any API path or dispatch input; AGENT_API_KEY removed from the controller step. Regression tests for both. npm test 109/109, dry run exit 0.",
       "updated_at": "2026-12-11T16:10:00.000Z"
+    },
+    {
+      "id": "T-044",
+      "title": "Distinguish a missing repo from an auth/network failure",
+      "priority": "P2",
+      "phase": 2,
+      "source": "docs/research/github-layer.md (P2-3)",
+      "status": "done",
+      "why": "repoExists() ran gh with stdio ignored, collapsing 'not found', 'bad token' and 'network down' into false, so the CLI told a user with an auth problem to create the repository.",
+      "acceptance": "A 404 still means 'create the repository first'; bad credentials or a network error are reported as such.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js init octo/nope --dry-run"
+      ],
+      "notes": "repoExists() captures stderr; only not found/404/could not resolve return false, anything else throws 'Could not check <slug>: <gh error>' (handled by the CLI top-level catch). Unused import removed from lib/setup.js; fake gh can script the error text. npm test 110/110.",
+      "updated_at": "2026-12-11T16:35:00.000Z"
     }
   ],
   "last_checks": {

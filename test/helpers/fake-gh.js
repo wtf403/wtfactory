@@ -22,7 +22,7 @@ if (args[0] === 'auth' && args[1] === 'token') {
 }
 if (args[0] === 'aw') process.exit(cfg.awStatus ?? 0);
 if (args[0] === 'repo' && args[1] === 'view') {
-  if (cfg.repoViewFail) fail('repo not found');
+  if (cfg.repoViewFail) fail(cfg.repoViewError || 'repo not found');
   if (args.includes('--json')) out(JSON.stringify({ name: 'r', defaultBranchRef: { name: cfg.defaultBranch ?? 'main' } }));
   else out('r\\n');
   process.exit(0);
