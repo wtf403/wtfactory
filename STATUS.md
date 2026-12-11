@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 48: T-062 shipped)
+Last updated: 2026-12-11 (cycle 49: T-063 recorded blocked)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
