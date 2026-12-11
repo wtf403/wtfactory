@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 59: T-073 dispatch claim lifecycle integration test)
+Last updated: 2026-12-11 (cycle 60: recorded T-074, the repo's own AW loop is dead on an invalid model key)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -266,6 +266,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-029** stop handing raw secrets to the agent engine (proxy design decision + live run).
 - **T-061** board sync startup is fixed and the sync now accepts the App credentials, but this repo has neither `APP_ID`/`APP_PRIVATE_KEY` nor a Projects-capable `GH_AW_GITHUB_TOKEN`, so the fail-closed preflight stops the job (human credential decision).
 - **T-063** npm publish is unauthorized: npm serves 0.1.7 while the repo is at 0.1.66, and both the repo `NPM_TOKEN` and the local npm token are rejected (404/401). A human must rotate the npm token and update the repo secret.
+- **T-074** the repo's own Autonomous development process fails every scheduled run: the model key is rejected (`401 invalid_api_key`, `sk-3e25d…f470`) and each failure files a new `[aw]` issue (30+ open). The workflow itself initializes; the `OPENAI_API_KEY` repo secret must be rotated by a human.
 
 ## 6. Task log
 

@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 53,
-  "last_cycle_at": "2026-12-11T18:32:59.740Z",
-  "last_task": "T-073",
+  "cycle": 54,
+  "last_cycle_at": "2026-12-11T21:50:00.000Z",
+  "last_task": "T-074 (recorded, blocked)",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
       "title": "Make the release installer dry run real",
       "priority": "P2",
       "phase": 3,
-      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
+      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
       "status": "done",
       "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
       "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -1147,6 +1147,23 @@
       ],
       "updated_at": "2026-12-11T18:32:59.740Z",
       "notes": "Fake gh scripts a failing workflow run. Failure path asserts exit 1, stderr not-on-default-branch, exactly three issue comments (claim, release, remedy), the exact claim key o/r#7@no-head:codex:InProgress, and claim-before-dispatch ordering. Success path asserts exit 0, one workflow run, one claim, no release. npm test 175/175. PR #121."
+    },
+    {
+      "id": "T-074",
+      "title": "The repo's own AW workflow fails every scheduled run on an invalid model API key",
+      "priority": "P1",
+      "phase": 5,
+      "source": "live runs 48499952362, 48689648937 and issues #52/#51 (scheduled Autonomous development process)",
+      "status": "blocked",
+      "why": "Every scheduled run of the repo's own Autonomous development process (engine codex, .github/workflows/factory.md) ends with the provider rejecting the model key: '401 Unauthorized: Incorrect API key provided: sk-3e25d...f470'. Each failed run also files a new '[aw] Autonomous development process failed' issue (30+ open, #23-#52), so the repo's own agent loop has been dead since November while the issue pile grows.",
+      "acceptance": "A scheduled or dispatched run of the Autonomous development process completes: the agent step exits 0 and no new '[aw] ... failed' issue is filed.",
+      "verify": [
+        "gh run list --workflow \"Autonomous development process\" --limit 3",
+        "gh issue list --state open --search \"[aw] Autonomous development process failed\""
+      ],
+      "blocked_by": "The model provider key used by the AW engine is rejected (401 invalid_api_key). It is a repo secret (OPENAI_API_KEY); only a human can rotate it.",
+      "notes": "Confirmed on the latest run 48689648937 (2026-12-11T01:22Z): awf-reflect models fetch 401 for http://api-proxy:10000/v1/models, then every codex sampling retry returns 401 for sk-3e25d...f470 against the gh-aw api-proxy (cf-ray -> api.openai.com). Not a workflow defect: the startup, MCP gateway and safe outputs all initialize. The shipped template uses the pi engine with the same OPENAI_API_KEY secret, so switching engines would not fix it.",
+      "updated_at": "2026-12-11T21:50:00.000Z"
     }
   ],
   "last_checks": {
