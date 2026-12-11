@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 54: T-068 CLI flag parser strict)
+Last updated: 2026-12-11 (cycle 55: T-069 parser hotfix)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -140,6 +140,11 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
   new `value()` helper exits 1 naming the flag when the value is missing. Every value-taking option
   uses it; boolean flags are unchanged. CLI regression tests cover all three behaviours. `npm test`
   160/160.
+- **T-069** hotfix for T-068, which was merged with red CI (a process error: the merge ran without
+  checking the check exit code). `value()` treated an empty default as a missing value, so
+  `init --dry-run` without `--pi-base` exited 1. `parseValue` now errors only when the flag is
+  actually present without a value, and the parser moved to `lib/args.js` with unit tests including
+  the empty-default regression. `npm test` 165/165 and the exact release dry-run step exits 0.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 

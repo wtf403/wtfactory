@@ -4,8 +4,8 @@
  "goal": "FACTORY_GOAL.md",
  "status": "STATUS.md",
  "cycle": 49,
- "last_cycle_at": "2026-12-11T18:03:11.752Z",
- "last_task": "T-068",
+ "last_cycle_at": "2026-12-11T18:05:24.453Z",
+ "last_task": "T-069",
  "backlog": [
   {
    "id": "T-001",
@@ -1069,6 +1069,22 @@
    ],
    "updated_at": "2026-12-11T18:03:11.752Z",
    "notes": "bin/wtfactory.js: flag() now reads --name=value; a new value() helper errors on a missing/empty value and every value-taking option uses it (owner, org, repo, runner, namespace, runner-group, max-runners, container-mode, app, manifest-code, board-title, board-url, pi-base, pi-model). Boolean flags (dry-run, yes, force, no-app, insecure-http, help) keep flag(). test/cli.test.js covers --org alone, --max-runners alone and --name=value. npm test 160/160."
+  },
+  {
+   "id": "T-069",
+   "title": "Hotfix: value() must keep an empty default; unit-test the parser",
+   "priority": "P0",
+   "phase": 3,
+   "source": "T-068 regression (merged red: the release dry-run failed with \"--pi-base needs a value\")",
+   "status": "done",
+   "why": "T-068 treated an empty default as a missing value, so `init --dry-run` without --pi-base exited 1 in CI. It also had no parser unit tests, which is why only CI caught it.",
+   "acceptance": "init --dry-run works without --pi-base, the parser lives in lib/args.js with a regression test for the empty default, and npm test plus the release dry-run step pass.",
+   "verify": [
+    "npm test",
+    "GH_TOKEN=$(gh auth token) bash -c \"node bin/wtfactory.js init wtf403/wtfactory --dry-run --app wtfactory | tee /tmp/init-dry.txt >/dev/null; grep -q \\\"Dry run complete\\\" /tmp/init-dry.txt\""
+   ],
+   "updated_at": "2026-12-11T18:05:24.453Z",
+   "notes": "parseValue only errors when the flag is actually present without a value; an absent flag returns its default even when empty. Parser extracted to lib/args.js and covered by test/args.test.js. npm test 165/165; the exact release dry-run step exits 0."
   }
  ],
  "last_checks": {
