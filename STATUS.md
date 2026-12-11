@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 25: T-038 shipped)
+Last updated: 2026-12-11 (cycle 26: T-039 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -137,7 +137,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-The backlog is exhausted again after T-038. `node scripts/factory-manager.mjs` reports "none ready".
+The backlog is exhausted again after T-039. `node scripts/factory-manager.mjs` reports "none ready".
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
 - **T-028** NetworkPolicy for the runner namespace (live cluster, CNI-dependent).
@@ -145,8 +145,7 @@ Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **F10** template drift (`templates/factory.md` vs `.github/workflows/factory.md`): the repo's own
   workflow uses the Codex engine and has a "Chat session model" section the shipped template lacks.
   Making one the source of the other changes what users get, so it needs a product decision.
-Next locally-verifiable candidates: board write-back telemetry (F12), the remaining F9 half (one
-owner for the scan: remove the AW's own scanner and let the controller schedule).
+Next locally-verifiable candidate: board write-back telemetry (F12).
 
 ## 6. Task log
 
@@ -811,3 +810,38 @@ Fix: `concurrency.group` is `factory-${{ github.event.inputs.issue_number || 'fa
 `job-discriminator` uses the same key for the conclusion job. Template and repo workflow updated, the
 lock recompiled, and a regression assertion added to the hardened-AW test.
 Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml, test/setup.test.js, STATUS.md, .factory/state.json
+
+### [T-039] Make the session controller the only board scanner
+Status: DONE
+Source: docs/research/board-layer.md (F9, second half)
+Evidence:
+  $ npm test
+  ✔ the session controller is the only board scanner (regression: F9)
+  ✔ renderFactory ships a hardened AW: fail-closed App, least-privilege egress, concurrency guard
+  ℹ tests 99 · pass 99 · fail 0   (exit 0)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ grep -c "cron:" .github/workflows/factory.lock.yml
+  0
+  $ grep -n "^concurrency" -A3 .github/workflows/factory.lock.yml
+  83:concurrency:
+  84-  cancel-in-progress: false
+  85-  group: factory-${{ github.event.inputs.issue_number || github.event.issue.number || 'factory' }}
+  $ grep -n "schedule" .github/workflows/factory-session.yml
+  22:  schedule:
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: One owner of the scan: the AW no longer schedules its own board scan, the controller
+owns the schedule, and a test fails if the AW grows a schedule again.
+Fix: removed `schedule: every 15 minutes` from `templates/factory.md` and `.github/workflows/factory.md`
+(then recompiled the lock, so no cron remains); Step 0 now says scanning belongs to
+`.github/factory/chat-session.mjs` and the AW never scans; `concurrency.group` (and the conclusion
+job's discriminator) is `factory-${{ inputs.issue_number || github.event.issue.number || 'factory' }}`
+so dispatch and label-event runs serialize per work item instead of sharing a misnamed
+`factory-scan` group; the standing-rules line no longer claims scheduled scans. New regression test
+asserts neither workflow has a schedule and `factory-session.yml` still does; the hardened-AW test
+asserts the new group and no schedule.
+Files: templates/factory.md, .github/workflows/factory.md, .github/workflows/factory.lock.yml, test/chat-session.test.js, test/setup.test.js, STATUS.md, .factory/state.json

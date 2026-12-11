@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 25,
-  "last_cycle_at": "2026-12-11T18:25:00.000Z",
-  "last_task": "T-038",
+  "cycle": 26,
+  "last_cycle_at": "2026-12-11T18:55:00.000Z",
+  "last_task": "T-039",
   "backlog": [
     {
       "id": "T-001",
@@ -593,6 +593,22 @@
       ],
       "notes": "concurrency.group is factory-${{ inputs.issue_number || 'factory-scan' }} with cancel-in-progress: false; job-discriminator uses the same key for the conclusion job. Template and repo workflow updated, lock recompiled (0 warnings), regression assertion added to the hardened-AW test. npm test 98/98, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T18:25:00.000Z"
+    },
+    {
+      "id": "T-039",
+      "title": "Make the session controller the only board scanner",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F9, second half)",
+      "status": "done",
+      "why": "Two competing scanners: the AW had its own 15-minute schedule and scanned the board with claim-comment heuristics while the controller scans with phase+head claim keys; both could act on the same item.",
+      "acceptance": "One owner of the scan: the AW no longer schedules its own board scan, the controller owns the schedule, and a test fails if the AW grows a schedule again.",
+      "verify": [
+        "npm test",
+        "gh aw compile"
+      ],
+      "notes": "Removed the AW schedule from templates/factory.md and .github/workflows/factory.md, recompiled the lock (0 cron entries), rewrote Step 0 so scanning belongs to chat-session.mjs, and keyed concurrency per work item (inputs.issue_number || github.event.issue.number || 'factory'). New F9 regression test; npm test 99/99, gh aw compile 0 warnings, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T18:55:00.000Z"
     }
   ],
   "last_checks": {

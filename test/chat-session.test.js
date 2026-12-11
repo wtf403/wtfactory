@@ -262,3 +262,12 @@ test('workflow docs list the canonical statuses and phases (regression: F11)', (
   assert.ok(own.includes(STATUS_LIST), 'repo workflow lists every Status');
   assert.ok(own.includes(PHASE_LIST), 'repo workflow lists every phase');
 });
+
+test('the session controller is the only board scanner (regression: F9)', () => {
+  for (const path of ['templates/factory.md', '.github/workflows/factory.md']) {
+    const doc = readFileSync(path, 'utf8');
+    assert.doesNotMatch(doc, /^\s+schedule:/m, `${path} must not schedule its own scan`);
+  }
+  const session = readFileSync('.github/workflows/factory-session.yml', 'utf8');
+  assert.match(session, /^\s+schedule:/m, 'the session controller owns the schedule');
+});
