@@ -1,0 +1,72 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 23,
+    "dirty": [
+      "M .github/factory/chat-session.mjs",
+      " M .github/workflows/factory-session.yml",
+      " M .github/workflows/factory.lock.yml",
+      " M .github/workflows/factory.md",
+      " M bin/wtfactory.js",
+      " M lib/app.js",
+      " M lib/arc.js",
+      " M lib/gh.js",
+      " M lib/setup.js",
+      " M package.json",
+      " M templates/arc-scaleset.yaml",
+      " M templates/factory.md"
+    ]
+  },
+  "checks": [
+    {
+      "id": "syntax",
+      "title": "node --check (bin + lib)",
+      "ok": true,
+      "cmd": "node --check bin/wtfactory.js lib/*.js",
+      "detail": "OK  bin/wtfactory.js\nOK  lib/app.js\nOK  lib/arc.js\nOK  lib/board.js\nOK  lib/gh.js\nOK  lib/setup.js"
+    },
+    {
+      "id": "npm-test",
+      "title": "npm test",
+      "ok": true,
+      "cmd": "npm test",
+      "detail": "OK"
+    },
+    {
+      "id": "version",
+      "title": "CLI version matches package.json",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js --version && node -p \"require('./package.json').version\"",
+      "detail": "cli=0.1.7 package=0.1.7"
+    },
+    {
+      "id": "dry-run",
+      "title": "installer dry run (init wtf403/wtfactory --dry-run)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js init wtf403/wtfactory --dry-run",
+      "detail": "OK (exit 0)"
+    },
+    {
+      "id": "doctor",
+      "title": "toolchain doctor (environment-dependent, informational)",
+      "ok": true,
+      "cmd": "node bin/wtfactory.js doctor",
+      "detail": "  node: v26.7.0\n  gh: ok\n  gh auth: ok\n  gh aw: ok\n  git: ok\n│\n└  All good"
+    }
+  ],
+  "next": {
+    "id": "T-010",
+    "title": "Remove plaintext-HTTP default model gateway",
+    "priority": "P1",
+    "phase": 2,
+    "source": "docs/research/installer-flow.md, github-layer.md (P0-7)",
+    "status": "open",
+    "why": "bin/wtfactory.js:96 defaults PI_PROVIDER_BASE_URL to http://77.110.124.102:8081, sending model traffic in clear text to a hard-coded IP.",
+    "acceptance": "No plaintext public-IP default; require an explicit URL or default to a documented HTTPS endpoint, and print a warning when http is used.",
+    "verify": [
+      "node --check bin/wtfactory.js",
+      "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | grep -i 'PI_PROVIDER_BASE_URL'"
+    ]
+  }
+}

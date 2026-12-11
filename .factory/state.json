@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "repo": "/Users/wtf403/repos/wtfactory",
+  "goal": "FACTORY_GOAL.md",
+  "status": "STATUS.md",
+  "cycle": 8,
+  "last_cycle_at": "2026-12-11T11:11:49.992Z",
+  "last_task": "T-010",
+  "backlog": [
+    {
+      "id": "T-001",
+      "title": "Restore npm test (missing scripts/parse-darkfactory.mjs)",
+      "priority": "P0",
+      "phase": 1,
+      "source": "verified snapshot",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "The acceptance gate for every later cycle is red: package.json's test script checks a file that does not exist. Nothing can be called verified until this is green.",
+      "acceptance": "npm test exits 0; `node --check scripts/parse-darkfactory.mjs` passes; the script either implements docs:sync or the test script no longer references it and docs:sync is removed/updated consistently.",
+      "verify": [
+        "npm test",
+        "node --check scripts/parse-darkfactory.mjs"
+      ],
+      "updated_at": "2026-12-11T10:21:32.997Z",
+      "notes": "Removed the dead parse-darkfactory reference from npm test and deleted docs:sync; corpus documented as vendored read-only snapshot. npm test exits 0."
+    },
+    {
+      "id": "T-002",
+      "title": "Single-source the CLI version",
+      "priority": "P1",
+      "phase": 1,
+      "source": "docs/research/installer-flow.md (I-4)",
+      "status": "done",
+      "fixes_check": "version",
+      "why": "`--version` prints 0.1.0 while package.json is 0.1.7; every future release compounds the lie.",
+      "acceptance": "`node bin/wtfactory.js --version` prints the version read from package.json (0.1.7).",
+      "verify": [
+        "node bin/wtfactory.js --version",
+        "node -p \"require('./package.json').version\""
+      ],
+      "updated_at": "2026-12-11T10:25:53.069Z",
+      "notes": "version now read from package.json via createRequire; --version prints 0.1.7"
+    },
+    {
+      "id": "T-003",
+      "title": "Fix have() portability (Linux dead on arrival)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-1), github-layer.md",
+      "status": "done",
+      "why": "lib/gh.js:3-6 runs the shell builtin `command` as an executable; on Linux every preflight reports gh missing, so init/board/doctor cannot run.",
+      "acceptance": "have() works on Linux and macOS without relying on /usr/bin/command; a check for an existing binary returns true and a missing one false on both.",
+      "verify": [
+        "node --check lib/gh.js",
+        "node -e \"import('./lib/gh.js').then(m => console.log(m.have('node'), m.have('definitely-not-a-binary')))\""
+      ],
+      "updated_at": "2026-12-11T10:34:01.818Z",
+      "notes": "have() now resolves executables via PATH + fs.accessSync(X_OK) on POSIX and where (no -v) on Windows; verified old command -v probe returns null under a Linux-like PATH while new have() finds gh."
+    },
+    {
+      "id": "T-004",
+      "title": "Stop parsing `gh pr create` URL as JSON",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-2), github-layer.md (P0-1)",
+      "status": "done",
+      "why": "lib/setup.js:88-90 calls ghJson on plain-text URL output; init creates the PR then throws SyntaxError.",
+      "acceptance": "setup PR step treats `gh pr create` output as text and does not throw; covered by a unit test with a stubbed gh.",
+      "verify": [
+        "node --check lib/setup.js",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T10:42:33.599Z",
+      "notes": "PR step now uses gh() text output via openSetupPr/prUrlFrom; regression test test/setup.test.js wired into npm test"
+    },
+    {
+      "id": "T-005",
+      "title": "Fix defaultBranch() (always falls back to main)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
+      "status": "done",
+      "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "verify": [
+        "node --check lib/gh.js",
+        "npm test"
+      ],
+      "updated_at": "2026-12-11T10:49:10.900Z",
+      "notes": "defaultBranch() now parses the defaultBranchRef JSON object instead of feeding --jq raw output to ghJson; unit tests in test/gh.test.js; live check cli/cli -> trunk."
+    },
+    {
+      "id": "T-006",
+      "title": "Make the App-creation path real for npx users",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-5), github-layer.md (P0-4)",
+      "status": "done",
+      "why": "The hint points at .github/agent-factory/create-app.html, which the npm package does not ship, and is printed when the target repo does not exist.",
+      "acceptance": "Either the App-creation assets ship in package.json files and the hint is accurate, or the flow points at a hosted URL; the hint is not printed for a missing repo.",
+      "verify": [
+        "npm pack --dry-run 2>&1 | tail -20",
+        "node bin/wtfactory.js init octo/nope --dry-run"
+      ],
+      "notes": "App manifest page + manifest JSON ship from templates/agent-factory (npm pack lists both); lib/app.js resolves the shipped dir; init checks repoExists before printing the hint; test/app.test.js covers shipped files and the hint.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-007",
+      "title": "Fix ARC scale-set registration blockers",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/arc-runner.md (A1-A3)",
+      "status": "done",
+      "why": "Default runner group is the scale-set name (usually nonexistent), arc-github-secret is never created, and the workflow label can drift from the scale-set name.",
+      "acceptance": "Generated arc-scaleset.yaml uses a real runner group default, pins runnerScaleSetName to the workflow label, and either creates or clearly documents the GitHub secret step.",
+      "verify": [
+        "node --check lib/arc.js",
+        "node -e \"import('./lib/arc.js').then(m => console.log(m.renderScaleSet({ githubConfigUrl: 'https://github.com/o' }).split('\\n').filter(l => /runnerGroup|runnerScaleSetName|githubConfigSecret/.test(l)).join('\\n')))\""
+      ],
+      "updated_at": "2026-12-11T10:58:59.745Z",
+      "notes": "runnerGroup omitted unless explicit (ARC joins Default); runnerScaleSetName pinned to the workflow label and the drifting prompt removed; helm instructions + YAML document the arc-github-secret kubectl step; test/arc.test.js asserts runs-on == runnerScaleSetName. npm test 13/13, dry run exit 0."
+    },
+    {
+      "id": "T-008",
+      "title": "Make the board the control plane (controller reads Status, claims survive)",
+      "priority": "P0",
+      "phase": 2,
+      "source": "docs/research/board-layer.md (F1-F4), github-layer.md (P0-5)",
+      "status": "done",
+      "why": "chat-session.mjs never queries Projects V2; the phase is an input hint, live-run detection can never match, and claims leak with a 6h TTL.",
+      "acceptance": "Controller derives Status from the board for scheduled runs, releases claims on exit, and has unit tests for claim acquire/release/TTL.",
+      "verify": [
+        "node --check .github/factory/chat-session.mjs",
+        "npm test"
+      ],
+      "notes": "Controller resolves Status from Projects V2 when no phase hint is given (PROJECT_URL + GraphQL; fails closed with an issue comment and non-zero exit), claims only inside --dispatch and releases on dispatch failure, TTL 2h; run-name added to the AW so live-run detection can match; test/chat-session.test.js covers board payloads and claim acquire/release/TTL.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-009",
+      "title": "Authorize who can steer or claim work",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/board-layer.md, github-layer.md",
+      "status": "done",
+      "why": "chat-session.mjs never checks author_association, so any commenter can steer the agent or forge a claim.",
+      "acceptance": "Only trusted associations (OWNER/MEMBER/COLLABORATOR or an allowlist) can steer or claim; untrusted comments are ignored and logged; unit test covers both.",
+      "verify": [
+        "node --check .github/factory/chat-session.mjs",
+        "npm test"
+      ],
+      "notes": "Trusted-author filter (OWNER/MEMBER/COLLABORATOR + configurable associations/bots) gates steering and claims; untrusted comments are ignored and logged; unit test covers trusted and untrusted.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-010",
+      "title": "Remove plaintext-HTTP default model gateway",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md, github-layer.md (P0-7)",
+      "status": "open",
+      "why": "bin/wtfactory.js:96 defaults PI_PROVIDER_BASE_URL to http://77.110.124.102:8081, sending model traffic in clear text to a hard-coded IP.",
+      "acceptance": "No plaintext public-IP default; require an explicit URL or default to a documented HTTPS endpoint, and print a warning when http is used.",
+      "verify": [
+        "node --check bin/wtfactory.js",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | grep -i 'PI_PROVIDER_BASE_URL'"
+      ]
+    },
+    {
+      "id": "T-011",
+      "title": "Harden template workflow (fail-closed, least privilege)",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/installer-flow.md, github-layer.md",
+      "status": "open",
+      "why": "templates/factory.md is broad/fail-open: bash [\"*\"], a huge egress allowlist, ignore-if-missing: true, no concurrency guard.",
+      "acceptance": "Template uses least-privilege bash/egress allowlists, fails closed when credentials are missing, and has a concurrency guard; changes are documented.",
+      "verify": [
+        "node --check lib/setup.js",
+        "grep -nE 'ignore-if-missing|bash:|allowed-domains|concurrency' templates/factory.md"
+      ]
+    },
+    {
+      "id": "T-012",
+      "title": "Build a real behavioural test harness",
+      "priority": "P1",
+      "phase": 3,
+      "source": "FACTORY_GOAL.md acceptance #1",
+      "status": "done",
+      "depends_on": [
+        "T-001"
+      ],
+      "why": "npm test is only node --check; every fix above needs a regression test or it will silently regress.",
+      "acceptance": "`npm test` runs node:test suites covering have(), defaultBranch(), the PR step, board payloads and ARC YAML rendering; failures are non-zero.",
+      "verify": [
+        "npm test",
+        "node --test test/ 2>&1 | tail -20"
+      ],
+      "notes": "npm test runs node:test suites for have(), defaultBranch()/PR step, App manifest, board/controller logic and ARC YAML (25 cases); failures exit non-zero. have('') edge case fixed.",
+      "updated_at": "2026-12-11T11:10:36.372Z"
+    },
+    {
+      "id": "T-013",
+      "title": "Reconcile docs with code",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/ANALYSIS.md, research reports",
+      "status": "open",
+      "why": "docs/ANALYSIS.md marks subsystems Covered where only a template exists, and docs/README.md does not index docs/research/.",
+      "acceptance": "Each 'Covered' claim is backed by code or downgraded; docs/README.md indexes the research reports; README commands match the CLI.",
+      "verify": [
+        "grep -n 'Covered' docs/ANALYSIS.md",
+        "node bin/wtfactory.js --help"
+      ]
+    },
+    {
+      "id": "T-014",
+      "title": "Recover the missing factory-docs research report",
+      "priority": "P2",
+      "phase": 4,
+      "source": "cross-chat log factory_docs-8d817827.log",
+      "status": "open",
+      "why": "The fifth research chat produced no report; architecture/orchestration/quality evidence is only partly covered by docs/ANALYSIS.md.",
+      "acceptance": "docs/research/factory-docs.md exists with real citations, or the gap is explicitly documented as not worth recovering.",
+      "verify": [
+        "ls -la docs/research/"
+      ]
+    },
+    {
+      "id": "T-015",
+      "title": "Ship the session controller to target repos",
+      "priority": "P1",
+      "phase": 5,
+      "source": "docs/research/github-layer.md (P0-3), installer-flow.md",
+      "status": "open",
+      "why": "chat-session.mjs and factory-session.yml exist in this repo but are never installed into target repos, so users get the phase workflow without the dispatcher.",
+      "acceptance": "stepWorkflows copies the controller into target repos (or documents why not), and a dry run shows the files being installed.",
+      "verify": [
+        "node --check lib/setup.js",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run 2>&1 | head -30"
+      ]
+    }
+  ],
+  "last_checks": {
+    "syntax": true,
+    "npm-test": true,
+    "version": true,
+    "dry-run": true,
+    "doctor": true
+  }
+}

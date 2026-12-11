@@ -20,11 +20,12 @@ import { appendFileSync } from 'node:fs';
 
 export const STEER_PREFIX = 'factory-steer:';
 export const CLAIM_PREFIX = '<!-- factory-session:';
+export const RELEASE_PREFIX = '<!-- factory-release:';
 export const PHASES = ['Analytics', 'InProgress', 'Test', 'Review'];
 export const STATUSES = ['TODO', 'Analytics', 'InProgress', 'Test', 'Review', 'Completed'];
 export const SESSION_WORKFLOW = 'factory.lock.yml';
-/** A held claim older than this no longer blocks a fresh run. */
-export const CLAIM_TTL_MS = 6 * 60 * 60 * 1000;
+/** A held claim older than this no longer blocks a fresh run (2x the 60-min AW timeout). */
+export const CLAIM_TTL_MS = 2 * 60 * 60 * 1000;
 
 /** Deterministic, CLI- and filesystem-safe chat thread name for a PR. */
 export function threadName(repo, number, harness) {
@@ -60,8 +61,37 @@ export function parseSteer(body) {
   return out;
 }
 
+export const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** Claims are posted by the workflow token, which GitHub reports as this bot. */
+export const TRUSTED_BOT_LOGINS = ['github-actions[bot]'];
+
+/** Trust policy from the environment, with the safe defaults always included. */
+export function trustedConfig(env = {}) {
+  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return {
+    associations: [...new Set([...TRUSTED_ASSOCIATIONS, ...list(env.FACTORY_TRUSTED_ASSOCIATIONS).map((x) => x.toUpperCase())])],
+    bots: [...new Set([...TRUSTED_BOT_LOGINS, ...list(env.FACTORY_TRUSTED_BOTS)])],
+  };
+}
+
+/**
+ * Only a trusted author may steer or claim: an association on the allowlist,
+ * or a known automation login. Anything else is ignored, never acted on.
+ */
+export function isTrustedComment(comment, { associations = TRUSTED_ASSOCIATIONS, bots = TRUSTED_BOT_LOGINS } = {}) {
+  if (!comment) return false;
+  const login = String(comment.user?.login || comment.author?.login || '');
+  if (login && bots.includes(login)) return true;
+  const association = String(comment.author_association || comment.authorAssociation || '').toUpperCase();
+  return associations.includes(association);
+}
+
 export function claimComment(claim) {
   return `${CLAIM_PREFIX}${claim} -->\nClaimed ${claim}`;
+}
+
+export function releaseComment(claim, reason) {
+  return `${RELEASE_PREFIX}${claim} -->\nReleased ${claim}${reason ? ` (${reason})` : ''}`;
 }
 
 export function readClaim(bodies) {
@@ -82,6 +112,36 @@ export function readClaims(comments) {
     if (!latest || at > latest.at) latest = { key: m[1].trim(), at };
   }
   return latest;
+}
+
+/**
+ * Lifecycle of one claim key: held, released, expired or absent.
+ *
+ * A claim is held only when the newest claim for the key is newer than every
+ * release marker for it and younger than the TTL. A claim that was released on
+ * dispatch failure (or expired) must not block the retry.
+ */
+export function claimState(comments, key, { now = Date.now(), ttlMs = CLAIM_TTL_MS } = {}) {
+  let claimedAt = null;
+  let releasedAt = null;
+  const claimRe = new RegExp(`${CLAIM_PREFIX}([^>]*?)-->`);
+  const releaseRe = new RegExp(`${RELEASE_PREFIX}([^>]*?)-->`);
+  for (const c of comments || []) {
+    const body = String((c && c.body) || '');
+    const at = String((c && (c.created_at || c.createdAt)) || '');
+    if (!at) continue;
+    const cm = claimRe.exec(body);
+    if (cm && cm[1].trim() === key) claimedAt = at;
+    const rm = releaseRe.exec(body);
+    if (rm && rm[1].trim() === key) releasedAt = at;
+  }
+  if (!claimedAt) return { held: false, reason: 'no claim', ageMs: 0 };
+  const ageMs = Math.max(0, now - Date.parse(claimedAt));
+  if (releasedAt && Date.parse(releasedAt) >= Date.parse(claimedAt)) {
+    return { held: false, reason: 'released', ageMs };
+  }
+  if (ageMs >= ttlMs) return { held: false, reason: 'expired', ageMs };
+  return { held: true, reason: 'held', ageMs };
 }
 
 /** Pure policy: should this run act? */
@@ -106,6 +166,54 @@ export function pickScanItem(items) {
     if (hit) return hit;
   }
   return null;
+}
+
+/**
+ * Parse a Projects V2 URL into the GraphQL coordinates needed to read it.
+ * Accepts https://github.com/orgs/OWNER/projects/N and /users/OWNER/projects/N.
+ */
+export function parseProjectUrl(url) {
+  const m = /github\.com\/(?:orgs\/([^/]+)|users\/([^/]+))\/projects\/([0-9]+)/.exec(String(url || ''));
+  if (!m) return null;
+  return { kind: m[1] ? 'organization' : 'user', owner: m[1] || m[2], number: Number(m[3]) };
+}
+
+/** GraphQL document that reads Status for every item of one project. */
+export function boardStatusQuery(kind) {
+  return `query($owner:String!,$num:Int!){${kind}(login:$owner){projectV2(number:$num){items(first:100){nodes{content{... on Issue{number} ... on PullRequest{number}} fieldValues(first:20){nodes{... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2SingleSelectField{name}}}}}}}}}}`;
+}
+
+/** Status of one issue from a Projects V2 items payload (null when absent). */
+export function statusFromProjectItems(payload, issue) {
+  const conn = payload?.data?.organization?.projectV2 || payload?.data?.user?.projectV2;
+  for (const node of conn?.items?.nodes || []) {
+    if (!node || !node.content || Number(node.content.number) !== Number(issue)) continue;
+    for (const fv of node.fieldValues?.nodes || []) {
+      if (fv && fv.field && fv.field.name === 'Status' && fv.name) return fv.name;
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Resolve an issue's board Status. Throws when the project cannot be read, so
+ * the caller can fail closed and visibly (comment + non-zero exit) instead of
+ * silently doing nothing.
+ */
+export function resolveBoardStatus({ projectUrl, issue, run = ghJson }) {
+  const coords = parseProjectUrl(projectUrl);
+  if (!coords) throw new Error(`invalid project URL: ${projectUrl}`);
+  const payload = run([
+    'api', 'graphql',
+    '-f', `query=${boardStatusQuery(coords.kind)}`,
+    '-f', `owner=${coords.owner}`,
+    '-F', `num=${coords.number}`,
+  ]);
+  if (payload && payload.errors && payload.errors.length) {
+    throw new Error(payload.errors.map((e) => e.message || String(e)).join('; '));
+  }
+  return statusFromProjectItems(payload, issue);
 }
 
 /**
@@ -229,8 +337,37 @@ function main() {
   if (!repo) throw new Error('GITHUB_REPOSITORY is required');
 
   const comments = ghJson(['api', `repos/${repo}/issues/${number}/comments`, '--paginate']) || [];
-  const bodies = comments.map((c) => c.body);
+  const trust = trustedConfig(env);
+  const trustedComments = comments.filter((c) => isTrustedComment(c, trust));
+  if (trustedComments.length !== comments.length) {
+    console.error(`ignored ${comments.length - trustedComments.length} comment(s) from untrusted authors`);
+  }
+  const bodies = trustedComments.map((c) => c.body);
   const steer = bodies.flatMap(parseSteer);
+
+  // The board is the control plane: resolve Status from Projects V2 unless a
+  // phase hint was passed. Fail closed and visibly when the board cannot be read.
+  if (!status) {
+    const projectUrl = env.PROJECT_URL || env.FACTORY_PROJECT_URL || '';
+    let failure = '';
+    if (!projectUrl) {
+      failure = `No board status for #${number}: set PROJECT_URL (or pass a phase hint).`;
+    } else {
+      try {
+        status = resolveBoardStatus({ projectUrl, issue: number, run: ghJson }) || '';
+        if (!status) failure = `Issue #${number} is not on the board or has no Status field value.`;
+      } catch (e) {
+        failure = `Could not read board Status for #${number}: ${e.message}`;
+      }
+    }
+    if (failure) {
+      console.error(failure);
+      if (has('--dispatch')) {
+        ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', failure]);
+        throw new Error(failure);
+      }
+    }
+  }
 
   // Resolve the delivery head from the task branch's pull request, when one
   // exists, so a new push re-arms the claim instead of blocking forever.
@@ -241,8 +378,7 @@ function main() {
     } catch { /* no pull request yet */ }
   }
   const currentKey = claimKey({ repo, number, headSha, harness, phase: status });
-  const held = readClaims(comments);
-  const heldAgeMs = held && held.at ? Math.max(0, Date.now() - Date.parse(held.at)) : 0;
+  const claim = claimState(trustedComments, currentKey);
 
   let liveRun = false;
   try {
@@ -252,26 +388,31 @@ function main() {
     liveRun = runs.some((r) => runBelongsToItem(r, number));
   } catch { /* no runs yet */ }
 
-  const decision = decideClaim({ status, currentKey, heldKey: held && held.key, liveRun, heldAgeMs });
-  console.log(JSON.stringify({ thread, decision, steerCount: steer.length }, null, 2));
+  const decision = decideClaim({ status, currentKey, heldKey: claim.held ? currentKey : null, liveRun, heldAgeMs: claim.ageMs });
+  console.log(JSON.stringify({ thread, decision, claim: { held: claim.held, reason: claim.reason }, steerCount: steer.length }, null, 2));
   if (!decision.act) return;
 
-  ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', claimComment(key)]);
   const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW });
-  console.log(`dispatch: gh ${args.join(' ')}`);
   writeSummary(summaryMarkdown({
     repo, number, harness, thread, status, decision, steer,
     runUrl: `${env.GITHUB_SERVER_URL || 'https://github.com'}/${repo}/actions`,
   }));
+  // Only a run that is actually dispatching may hold a claim, and a failed
+  // dispatch releases it so a retry is not blocked for the TTL.
   if (has('--dispatch')) {
+    ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', claimComment(currentKey)]);
+    console.log(`dispatch: gh ${args.join(' ')}`);
     const r = ghRun(args);
     if (r.status !== 0) {
       const text = (r.stderr || r.stdout || 'dispatch failed').trim();
       const kind = classifyDispatchError(text);
+      ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', releaseComment(currentKey, kind)]);
       // Leave the remedy where a human will actually see it.
       ghRun(['issue', 'comment', String(number), '--repo', repo, '--body', dispatchRemedy(kind)]);
       throw new Error(kind + ': ' + dispatchRemedy(kind));
     }
+  } else {
+    console.log(`dry dispatch (no --dispatch): gh ${args.join(' ')}`);
   }
 }
 

@@ -1,4 +1,5 @@
 ---
+run-name: "factory #${{ inputs.issue_number || '' }}"
 on:
   schedule: every 15 minutes
   issues:

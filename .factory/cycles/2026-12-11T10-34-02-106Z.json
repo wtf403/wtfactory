@@ -1,0 +1,35 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 11,
+    "dirty": [
+      "M bin/wtfactory.js",
+      " M lib/gh.js",
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/",
+      "?? scripts/",
+      "?? storybook/",
+      "?? www/"
+    ]
+  },
+  "checks": null,
+  "next": {
+    "id": "T-004",
+    "title": "Stop parsing `gh pr create` URL as JSON",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/installer-flow.md (I-2), github-layer.md (P0-1)",
+    "status": "open",
+    "why": "lib/setup.js:88-90 calls ghJson on plain-text URL output; init creates the PR then throws SyntaxError.",
+    "acceptance": "setup PR step treats `gh pr create` output as text and does not throw; covered by a unit test with a stubbed gh.",
+    "verify": [
+      "node --check lib/setup.js",
+      "npm test"
+    ]
+  }
+}

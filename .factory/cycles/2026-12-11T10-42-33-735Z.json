@@ -1,0 +1,36 @@
+{
+  "git": {
+    "branch": "main",
+    "head": "748a5f7",
+    "dirtyCount": 14,
+    "dirty": [
+      "M bin/wtfactory.js",
+      " M lib/gh.js",
+      " M lib/setup.js",
+      " M package.json",
+      "?? .factory/",
+      "?? .github/workflows/pages.yml",
+      "?? FACTORY_GOAL.md",
+      "?? STATUS.md",
+      "?? ai-software-factory/",
+      "?? docs/",
+      "?? scripts/",
+      "?? storybook/"
+    ]
+  },
+  "checks": null,
+  "next": {
+    "id": "T-005",
+    "title": "Fix defaultBranch() (always falls back to main)",
+    "priority": "P0",
+    "phase": 2,
+    "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
+    "status": "open",
+    "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
+    "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+    "verify": [
+      "node --check lib/gh.js",
+      "npm test"
+    ]
+  }
+}
