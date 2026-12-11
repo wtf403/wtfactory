@@ -43,7 +43,11 @@ runs-on: ubuntu-latest
 
 timeout-minutes: 60
 concurrency:
-  job-discriminator: ${{ github.event.inputs.issue_number || github.run_id }}
+  # One group per issue for dispatches; every scheduled scan shares one group so
+  # two scans never pick the same board item (regression: F9).
+  group: factory-${{ github.event.inputs.issue_number || 'factory-scan' }}
+  cancel-in-progress: false
+  job-discriminator: ${{ github.event.inputs.issue_number || 'factory-scan' }}
 safe-outputs:
   github-app:
     client-id: ${{ vars.APP_ID }}
