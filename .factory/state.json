@@ -4,8 +4,8 @@
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
   "cycle": 65,
-  "last_cycle_at": "2026-12-11T21:05:21.522Z",
-  "last_task": "T-085",
+  "last_cycle_at": "2026-12-11T21:16:35.515Z",
+  "last_task": "T-086",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -773,7 +773,7 @@
       "title": "Make the release installer dry run real",
       "priority": "P2",
       "phase": 3,
-      "source": "docs/research/installer-flow.md (§4 test and CI gaps)",
+      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
       "status": "done",
       "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
       "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
@@ -1219,7 +1219,7 @@
       "title": "Fix the setup commit and verify the whole non-dry init end to end",
       "priority": "P0",
       "phase": 3,
-      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (§4 test gaps)",
+      "source": "FACTORY_GOAL.md acceptance #2 (non-dry path), docs/research/installer-flow.md (\u00a74 test gaps)",
       "status": "done",
       "fixes_check": "npm-test",
       "why": "stepWorkflows passed plain path strings to setupCommitPaths, which mapped f.to -> undefined, so every real init died at git add after pushing nothing; no test drove the non-dry path, so it stayed hidden.",
@@ -1358,14 +1358,14 @@
       "priority": "P1",
       "phase": 5,
       "source": "self-directed audit (verifier.mjs:462, board-sync.mjs:440)",
-      "status": "open",
+      "status": "done",
       "why": "The policy is loaded from the PR checkout/merge ref, so a PR can widen its own gate.",
       "acceptance": "Policy read from the base commit, with a regression test where the PR edits the policy.",
       "verify": [
         "npm test"
       ],
-      "notes": "",
-      "updated_at": "2026-12-11T21:05:21.522Z"
+      "notes": "PR #127 merged: policy read from the base commit (loadPolicyFromRef), unreadable ref fails closed; regression tests for a PR editing the policy.",
+      "updated_at": "2026-12-11T21:16:35.515Z"
     },
     {
       "id": "T-087",

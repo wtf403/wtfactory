@@ -1983,13 +1983,27 @@ Acceptance: `oraclePlan` restores base test files and drops PR-only ones in ever
 Files: .github/factory/verifier.mjs, test/verifier.test.js, STATUS.md, .factory/state.json
 
 ### [T-086] Policy gate trusts the pull request's own policy file
-Status: OPEN
+Status: DONE (PR #127, merged)
 Source: self-directed audit of .github/factory/verifier.mjs:462 and board-sync.mjs:440
-Why: `loadPolicy(repoPath)` / `loadPolicy('.')` read `.github/factory-policy.yml` from the PR
-checkout (or merge ref), so a delivery PR that edits the policy can widen its own
+Evidence:
+  $ npm test
+  ℹ tests 202 · pass 202 · fail 0   (exit 0)
+  $ node --test test/board-sync.test.js
+  ℹ tests 23 · pass 23 · fail 0   (exit 0)
+  $ node --test test/verifier.test.js
+  ℹ tests 16 · pass 16 · fail 0   (exit 0)
+  PR #127: verify pass, Install & Test (18/20/22) pass
+Fix: `loadPolicy(repoPath)` / `loadPolicy('.')` read `.github/factory-policy.yml` from the PR
+checkout (or merge ref), so a delivery PR that edits the policy could widen its own
 `max_merge_risk` / `max_changed_lines` or empty `protected_paths` and pass the gate it is judged by.
+`loadPolicyFromRef(ref)` now reads the file as of the base commit via `git show`: a file absent there
+means the defaults, an unreadable ref is marked `unreadable` and `policyReview` fails closed, and
+only an event without a PR falls back to the working tree. The board-sync workflow checks out with
+`fetch-depth: 0` so the base object is present.
 Acceptance: the verifier and board-sync read the policy from the base commit (the PR cannot change
 the rules it is checked against), with a regression test where the PR edits the policy.
+Files: .github/factory/board-sync.mjs, .github/factory/verifier.mjs,
+.github/workflows/factory-board-sync.yml, test/board-sync.test.js, test/verifier.test.js
 
 ### [T-087] One busy board item starves the scheduled scan
 Status: OPEN
