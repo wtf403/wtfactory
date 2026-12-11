@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 36: T-049 shipped)
+Last updated: 2026-12-11 (cycle 37: T-050 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -53,6 +53,9 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-049** docs validation (D16): `test/docs.test.js` checks the corpus manifest/stats against the
   real files, every count claimed in `docs/README.md`/`docs/ANALYSIS.md` against the corpus, and
   every relative link in the bridge docs and corpus indexes.
+- **T-050** the release workflow's installer dry run is real: it targets the existing
+  `wtf403/wtfactory` repo with a token (not `octo/nope`, which exits at `repoExists`) and no
+  `|| true`, and asserts the plan reached "Dry run complete". A regression test pins the step.
 - Release tags: v0.1.16 … v0.1.50.
 - Verification per task: `npm test` (65 → 93 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
@@ -160,8 +163,9 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycles 35–36 shipped T-048 (delivery-event Status transitions, F6) and T-049 (docs count/link
-validation, D16). The backlog is drained again: `node scripts/factory-manager.mjs` reports
+Cycles 35–37 shipped T-048 (delivery-event Status transitions, F6), T-049 (docs count/link
+validation, D16) and T-050 (the release installer dry run is no longer a swallowed no-op). The
+backlog is drained again: `node scripts/factory-manager.mjs` reports
 "none ready" until a new task is added.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
@@ -1133,3 +1137,23 @@ editions, 681 stories, 32 thread watches, 327 terms, 791 nodes / 2,279 edges, 21
 count. It also resolves every relative markdown link in both bridge docs plus the factory/blog/news
 INDEX files and glossary.md. Proven red on a one-number edit and green after reverting.
 Files: test/docs.test.js, STATUS.md, .factory/state.json
+
+### [T-050] Make the release installer dry run real
+Status: DONE
+Source: docs/research/installer-flow.md (§4 test and CI gaps)
+Evidence:
+  $ npm test
+  ✔ the release dry run exercises a real init plan, not a hidden no-op (regression: installer-flow §4)
+  ℹ tests 135 · pass 135 · fail 0   (exit 0)
+
+  $ GH_TOKEN=$(gh auth token) bash -c 'node bin/wtfactory.js init wtf403/wtfactory --dry-run --app wtfactory | tee /tmp/init-dry.txt >/dev/null; grep -q "Dry run complete" /tmp/init-dry.txt'
+  step-exit=0
+Acceptance: A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.
+Fix: the `Dry-run installer` step in `.github/workflows/release.yml` ran
+`init octo/nope --dry-run ... || true`: `octo/nope` does not exist, so it exited at `repoExists`
+after argument parsing, and `|| true` swallowed even that. It now runs
+`init wtf403/wtfactory --dry-run --app wtfactory` with `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`
+(repoExists and defaultBranch need an authenticated gh), tees the plan and asserts it contains
+"Dry run complete" so an early exit cannot pass. A regression test reads release.yml, isolates the
+step and fails on `|| true`, a nonexistent target, a missing token or a missing completion check.
+Files: .github/workflows/release.yml, test/setup.test.js, STATUS.md, .factory/state.json

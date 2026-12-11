@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 36,
-  "last_cycle_at": "2026-12-11T19:10:00.000Z",
-  "last_task": "T-049",
+  "cycle": 37,
+  "last_cycle_at": "2026-12-11T16:20:00.000Z",
+  "last_task": "T-050",
   "backlog": [
     {
       "id": "T-001",
@@ -81,7 +81,7 @@
       "source": "docs/research/installer-flow.md (I-3), github-layer.md (P0-2)",
       "status": "done",
       "why": "lib/gh.js:41-44 JSON.parses a raw string and silently returns 'main'; PRs target the wrong base on master/trunk repos.",
-      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli → trunk) and a unit test covers it.",
+      "acceptance": "defaultBranch() returns the repo's real default branch (verify against a non-main repo such as cli/cli \u2192 trunk) and a unit test covers it.",
       "verify": [
         "node --check lib/gh.js",
         "npm test"
@@ -519,7 +519,7 @@
       "title": "Print an end-of-run install summary",
       "priority": "P2",
       "phase": 2,
-      "source": "docs/research/installer-flow.md (§2 no end-of-run summary)",
+      "source": "docs/research/installer-flow.md (\u00a72 no end-of-run summary)",
       "status": "done",
       "why": "cmdInit printed only an outro: it did not restate the board URL, PR URL, vars or runner, and a partial failure left no checklist of what succeeded.",
       "acceptance": "The install restates what it did and what is left; a partial failure leaves a checklist of what succeeded.",
@@ -767,6 +767,21 @@
       ],
       "notes": "New test/docs.test.js: derives corpus truth from files/JSON (425 news, 681 stories, 32 watches, 327 terms, 791 nodes/2279 edges, 21 subsystems, 9 essays), asserts manifest.json and stats.json agree, extracts every '<n> <unit>' claim from docs/README.md and docs/ANALYSIS.md and asserts equality, and resolves every relative markdown link in both bridge docs plus the factory/blog/news INDEX files and glossary.md. Proven red on a one-number edit, green after revert. npm test 134/134.",
       "updated_at": "2026-12-11T19:10:00.000Z"
+    },
+    {
+      "id": "T-050",
+      "title": "Make the release installer dry run real",
+      "priority": "P2",
+      "phase": 3,
+      "source": "docs/research/installer-flow.md (\u00a74 test and CI gaps)",
+      "status": "done",
+      "why": "The only installer check in CI ran `init octo/nope --dry-run ... || true`: the repo does not exist, so it stopped at repoExists after argument parsing, and `|| true` hid even that failure.",
+      "acceptance": "A failing init plan fails CI, and the step actually reaches the board/workflow/vars/runner code.",
+      "verify": [
+        "npm test"
+      ],
+      "notes": "release.yml Dry-run installer now runs init wtf403/wtfactory --dry-run with GH_TOKEN, tees the plan and asserts 'Dry run complete'; a regression test in test/setup.test.js pins the step (no || true, existing repo, token, completion marker). npm test 135/135.",
+      "updated_at": "2026-12-11T16:20:00.000Z"
     }
   ],
   "last_checks": {
