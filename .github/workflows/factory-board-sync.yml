@@ -1,0 +1,46 @@
+name: factory board sync
+# Delivery events -> board Status transitions.
+# The session controller decides what to run; this workflow only records the
+# outcome (Test -> Review -> Completed) and the CI Status of a pull request.
+# Installed by wtfactory next to factory-session.yml.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, closed]
+  issues:
+    types: [closed]
+  workflow_run:
+    types: [completed]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: factory-board-sync-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: "preflight (fail closed: the board needs a Projects-capable token)"
+        env:
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::GH_AW_GITHUB_TOKEN is required: the board is Projects V2 and GITHUB_TOKEN cannot read it. Set the secret (a token with read:project) and re-run."
+            exit 1
+          fi
+          if [ -z "$PROJECT_URL" ]; then
+            echo "::error::PROJECT_URL repository variable is required (the board URL the board sync writes to)."
+            exit 1
+          fi
+      - name: move the work item forward
+        env:
+          PROJECT_URL: ${{ vars.PROJECT_URL }}
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_TOKEN }}
+        run: node .github/factory/board-sync.mjs

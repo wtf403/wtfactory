@@ -1,11 +1,13 @@
 # factory (installed)
 
-Installed by wtfactory. Four files matter here:
+Installed by wtfactory. Six files matter here:
 
-    .github/workflows/factory.md          the agentic workflow (source of truth)
-    .github/workflows/factory.lock.yml    compiled; do not edit by hand
-    .github/factory/chat-session.mjs      session controller run on the runner
-    .github/workflows/factory-session.yml dispatches one chat session per work item
+    .github/workflows/factory.md           the agentic workflow (source of truth)
+    .github/workflows/factory.lock.yml     compiled; do not edit by hand
+    .github/factory/chat-session.mjs       session controller run on the runner
+    .github/workflows/factory-session.yml  dispatches one chat session per work item
+    .github/factory/board-sync.mjs         delivery events -> board Status
+    .github/workflows/factory-board-sync.yml runs the board sync on PR/issue/check events
 
 ## Credentials
 
@@ -46,8 +48,15 @@ On dispatch it writes telemetry back to the item:
 `Attempt` (incremented), `PR` and `Head SHA` when a pull request exists, and
 `Blocker Reason` (set on a failed dispatch, cleared on a successful one). Fields
 the board does not have are skipped, never created, and a telemetry failure never
-fails the dispatch. `CI Status` is owned by the workflow that runs the checks, and
-`Cost` is free-form text for a human or the harness to fill in.
+fails the dispatch.
+
+`board-sync.mjs` (run by `factory-board-sync.yml` on pull request, issue and
+check-run events) moves the card forward on delivery: PR opened/updated -> `Test`,
+ready for review -> `Review`, merged or issue closed -> `Completed`, and a failed
+or passing PR check writes `CI Status`. It never moves a card backward, never
+overwrites an item labeled `blocked` or parked in `Analytics`, and leaves an
+unknown Status alone. `Cost` is free-form text for a human or the harness to
+fill in.
 
 ## Working
 

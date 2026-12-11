@@ -129,12 +129,16 @@ A scheduled scan also skips an item carrying the `blocked` label until a human
 removes it and moves the card back.
 ```
 
-Board movement is done by humans dragging cards. The agent reads Status,
+Board movement is mostly done by humans dragging cards; the installed board sync
+(`.github/factory/board-sync.mjs`) also moves a card forward on delivery events
+(PR opened -> Test, ready for review -> Review, merged or issue closed ->
+Completed) and records CI Status, never overwriting a `blocked` or `Analytics`
+item. The agent reads Status,
 does its phase, and records everything on the issue or pull request
 (comments, labels, sub-issues, PRs). It never depends on hidden local state:
 a fresh clone with board access can continue any delivery.
 
-Admission is the one board write outside a human drag: the session controller
+Admission is the other board write outside a human drag: the session controller
 adds every open issue labeled `factory` to the board as `TODO` (create the label
 once with `gh label create factory`; `FACTORY_ADMIT_LABELS` overrides it), so the
 board is a complete queue. An issue already on the board is never added twice.

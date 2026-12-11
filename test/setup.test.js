@@ -28,8 +28,10 @@ test('the session controller is installed into target repos (regression: P0.1)',
   const dest = FACTORY_INSTALL_FILES.map((f) => f.to);
   assert.ok(dest.includes('.github/factory/chat-session.mjs'));
   assert.ok(dest.includes('.github/workflows/factory-session.yml'));
+  assert.ok(dest.includes('.github/factory/board-sync.mjs'), 'the board sync ships with the controller');
+  assert.ok(dest.includes('.github/workflows/factory-board-sync.yml'));
   const files = factoryFileContents();
-  assert.equal(files.length, 2);
+  assert.equal(files.length, 4);
   for (const f of files) {
     assert.ok(f.body.length > 500, `${f.to} must ship real content`);
     assert.equal(f.from, f.to, 'installed from the package copy of the same path');
@@ -39,6 +41,10 @@ test('the session controller is installed into target repos (regression: P0.1)',
   const session = files.find((f) => f.to.endsWith('factory-session.yml')).body;
   assert.match(session, /chat-session\.mjs --dispatch/);
   assert.match(session, /PROJECT_URL/);
+  const sync = files.find((f) => f.to.endsWith('board-sync.mjs')).body;
+  assert.match(sync, /planSync/);
+  const syncWorkflow = files.find((f) => f.to.endsWith('factory-board-sync.yml')).body;
+  assert.match(syncWorkflow, /board-sync\.mjs/);
 });
 
 test('openSetupPr names the controller files in the PR body', () => {
