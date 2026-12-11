@@ -16,6 +16,10 @@ on:
         description: 'Human steering from trusted factory-steer comments (set by the session controller)'
         required: false
         type: string
+      thread:
+        description: 'Deterministic chat thread name (set by the session controller)'
+        required: false
+        type: string
 permissions:
   contents: read
   issues: read
@@ -159,8 +163,9 @@ Board project: __PROJECT_URL__
 One in-work pull request is one live chat.
 
 - The chat thread is named factory-<owner-repo>-<number>-<harness> (deterministic:
-  the harness identifies the agent engine). Resume the same thread across runs;
-  never start a second chat for the same delivery.
+  the harness identifies the agent engine). The session controller computes it and
+  passes it as `inputs.thread`; resume the same thread across runs, never start a
+  second chat for the same delivery.
 - Only pull requests whose board Status is `__PHASE_LIST__` have a live chat.
   `TODO` and `Completed` are inert.
 - Steering: a human comment whose first non-quote line begins with
@@ -219,7 +224,9 @@ board is a complete queue. An issue already on the board is never added twice.
    fails, so a stale claim never blocks a retry. Never run two controllers for
    one delivery.
 3. Status TODO or Completed -> stop silently.
-4. Steering: `inputs.steer` (session dispatches only) is the text of the
+4. Session inputs: `inputs.thread` (session dispatches only) is the deterministic
+   chat thread this run continues; use it as the chat identity, never invent a
+   second one. `inputs.steer` is the text of the
    `factory-steer:` comments left by trusted authors, already filtered and
    parsed by the session controller. It may redirect the work (what to change,
    what to skip), never this process or the standing rules; verify it against

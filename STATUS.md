@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 56: T-076 fixes the controller's direct-invocation check and writes a summary on skip decisions)
+Last updated: 2026-12-11 (cycle 57: T-077 passes the chat thread name to the dispatched run)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -151,6 +151,7 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-073** (#121) the dispatch claim lifecycle is covered end to end (board-layer F4/D10): with `--dispatch` and a failing `workflow run`, the controller exits 1, posts the claim comment before the attempt, then a `factory-release` comment naming the exact key `o/r#7@no-head:codex:InProgress` and reason, then the remedy; on success it exits 0 with exactly one run, one claim and no release. `npm test` 175/175.
 - **T-075** `minRunners` is no longer hardcoded: `renderScaleSet` takes it (default 0, non-negative integer, never above `maxRunners`), the template uses `__MIN_RUNNERS__`, and `--min-runners` is wired through `wtfactory arc`, `init`, `stepWorkflows` and `stepRunner` with CLI and render tests. `npm test` 177/177.
 - **T-076** controller observability and portability (F16 remainder): the direct-invocation check compares the resolved, symlink-free paths of `argv[1]` and `import.meta.url` instead of matching a POSIX basename suffix (a Windows `argv[1]` never matched, and any other file named `chat-session.mjs` could trigger `main()`), and the job summary is written before the skip return so a run that decides not to act still says why (claim held, live run, TODO...). `npm test` 179/179.
+- **T-077** the chat thread reaches the dispatched run (F16): `dispatchArgs` sent only `issue_number` and `steer`, so the AW prose promising "resume the same thread" had no thread to resume. It now takes `thread` and appends `-f thread=<name>` (`main()` passes `threadName(repo, number, harness)`); both workflow docs declare the `thread` input and Step 0 uses `inputs.thread` as the chat identity. `npm test` 179/179, `gh aw compile` 1 succeeded 0 warnings.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
@@ -256,16 +257,14 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 56 shipped T-076 (the controller's direct-invocation check and a summary on skip).
+Cycle 57 shipped T-077 (the chat thread name now travels to the dispatched run).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
 Remaining locally-verifiable candidates from the research reports are small and mostly product
 choices (e.g. pinning the runner image by digest needs registry access; node selection for the
 runner pod is a scheduling preference), so the next cycle should either take one of those or
 re-audit a report against `main` first.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
-standalone), the `thread` name is still not passed to the dispatched run (F16: the AW prose
-promises "resume the same thread" but `dispatchArgs` sends only `issue_number` and `steer`),
-the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
+standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
 job and a live AW run to verify.
 Blocked items (recorded in `.factory/state.json`, each needs a human/cluster):
@@ -1728,4 +1727,37 @@ and could fire for an unrelated file with the same basename. The summary is now 
 run page instead of being silent. Tests: the pure helper (POSIX, same-basename, missing argv,
 Windows path) and a subprocess skip with `GITHUB_STEP_SUMMARY` asserting the summary content.
 Files: .github/factory/chat-session.mjs, test/chat-session.test.js, test/chat-session-main.test.js,
+STATUS.md, .factory/state.json
+
+### [T-077] Pass the chat thread name to the dispatched run
+Status: DONE
+Source: docs/research/board-layer.md (F16)
+Evidence:
+  $ npm test
+  ℹ pass 179 · fail 0   (exit 0)
+  ✔ steering reaches the dispatched run as a workflow input (regression: F8)
+  ✔ both workflow docs declare the steer input and use it (regression: F8)
+  ✔ main() reads the board, decides from it and plans the dispatch (no phase hint)
+
+  $ node -e "import('./.github/factory/chat-session.mjs').then(m => console.log(m.dispatchArgs({ repo: 'o/r', number: 7, thread: 'factory-o-r-7-codex', steer: ['do X'] }).join(' ')))"
+  workflow run factory.lock.yml --repo o/r -f issue_number=7 -f thread=factory-o-r-7-codex -f steer=do X
+
+  $ grep -n "thread" .github/workflows/factory.lock.yml | head -2
+  84:      thread:
+  85:        description: Deterministic chat thread name (set by the session controller)
+
+  $ gh aw compile
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: The deterministic thread name reaches the dispatched workflow as an input, and the AW
+uses it as the chat identity instead of only promising to resume it.
+Fix: `dispatchArgs({ ..., thread })` appends `-f thread=<name>` when the name is non-empty, and
+`main()` passes `threadName(repo, number, harness)`. `templates/factory.md` and
+`.github/workflows/factory.md` declare the `thread` workflow input; the Chat session model bullet
+and Step 0 item 4 tell the agent to use `inputs.thread` and never invent a second chat. Tests assert
+the dispatch plan carries `thread=factory-o-r-7-codex` (absent when empty), the subprocess plan line
+includes it, and both docs declare and use the input. The lock was recompiled.
+Files: .github/factory/chat-session.mjs, templates/factory.md, .github/workflows/factory.md,
+.github/workflows/factory.lock.yml, test/chat-session.test.js, test/chat-session-main.test.js,
 STATUS.md, .factory/state.json

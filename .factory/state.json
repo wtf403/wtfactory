@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 56,
-  "last_cycle_at": "2026-12-11T19:10:00.000Z",
-  "last_task": "T-076",
+  "cycle": 57,
+  "last_cycle_at": "2026-12-11T19:11:54.000Z",
+  "last_task": "T-077",
   "backlog": [
     {
       "id": "T-001",
@@ -1196,6 +1196,23 @@
       ],
       "notes": "New exported isDirectInvocation (realpath+resolve, fileURLToPath) replaces the suffix match; writeSummary moved before the skip return. Tests: pure helper (POSIX, same basename, missing argv, Windows path) and a subprocess skip asserting GITHUB_STEP_SUMMARY content. npm test 179/179, dry run exit 0, doctor green.",
       "updated_at": "2026-12-11T19:10:00.000Z"
+    },
+    {
+      "id": "T-077",
+      "title": "Pass the chat thread name to the dispatched run",
+      "priority": "P2",
+      "phase": 5,
+      "source": "docs/research/board-layer.md (F16)",
+      "status": "done",
+      "why": "The AW prose promises to resume the same chat thread, but dispatchArgs sent only issue_number and steer: the thread name was printed in the summary and never reached the run, so every dispatch could only infer the thread from prose.",
+      "acceptance": "dispatchArgs includes the deterministic thread name as a workflow input, both workflow docs declare it and tell the agent to use inputs.thread, and the lock file is recompiled.",
+      "verify": [
+        "npm test",
+        "gh aw compile",
+        "node bin/wtfactory.js init wtf403/wtfactory --dry-run"
+      ],
+      "notes": "dispatchArgs takes thread and appends -f thread=<name>; main() passes threadName(repo, number, harness). templates/factory.md and .github/workflows/factory.md declare the thread input; the Chat session model and Step 0 item 4 use inputs.thread. Tests assert the dispatch plan carries thread=factory-o-r-7-codex and both docs declare/use the input. npm test 179/179, gh aw compile 1 succeeded 0 warnings, dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T19:11:54.000Z"
     }
   ],
   "last_checks": {

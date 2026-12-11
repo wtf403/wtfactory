@@ -539,8 +539,11 @@ export function steerText(steer, max = STEER_INPUT_MAX) {
   return text.length > max ? `${text.slice(0, max)}\n… (truncated)` : text;
 }
 
-export function dispatchArgs({ repo, number, workflow = SESSION_WORKFLOW, steer = [] }) {
+export function dispatchArgs({ repo, number, workflow = SESSION_WORKFLOW, steer = [], thread = '' }) {
   const args = ['workflow', 'run', workflow, '--repo', repo, '-f', `issue_number=${number}`];
+  // The thread name is the identity of the chat this run continues; the AW
+  // prose promises to resume it, so it must travel as an input, not a comment.
+  if (thread) args.push('-f', `thread=${thread}`);
   // Steering is parsed and trust-filtered here; hand it to the run so it is an
   // instruction the agent sees, not a comment it may or may not read.
   const text = steerText(steer);
@@ -728,7 +731,7 @@ function main() {
   }));
   if (!decision.act) return;
 
-  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer });
+  const args = dispatchArgs({ repo, number, workflow: env.FACTORY_WORKFLOW || SESSION_WORKFLOW, steer, thread });
   // Only a run that is actually dispatching may hold a claim, and a failed
   // dispatch releases it so a retry is not blocked for the TTL.
   if (has('--dispatch')) {

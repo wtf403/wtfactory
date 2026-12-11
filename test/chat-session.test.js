@@ -306,6 +306,12 @@ test('steering reaches the dispatched run as a workflow input (regression: F8)',
   assert.equal(withSteer[withSteer.indexOf('issue_number=12') - 1], '-f');
   assert.equal(withSteer[withSteer.indexOf('-f', withSteer.indexOf('issue_number=12')) + 1], 'steer=prefer the smaller fix');
 
+  // The thread name identifies the chat the run continues; it travels as an
+  // input so the AW can resume it instead of only reading about it in prose.
+  const withThread = dispatchArgs({ repo: 'o/r', number: 12, thread: 'factory-o-r-12-codex' });
+  assert.equal(withThread[withThread.indexOf('-f', withThread.indexOf('issue_number=12')) + 1], 'thread=factory-o-r-12-codex');
+  assert.equal(dispatchArgs({ repo: 'o/r', number: 12, thread: '' }).includes('thread='), false);
+
   // A huge comment is capped so it cannot bloat the dispatch.
   assert.equal(steerText(['x'.repeat(STEER_INPUT_MAX + 50)]).startsWith('x'.repeat(STEER_INPUT_MAX)), true);
   assert.match(steerText(['x'.repeat(STEER_INPUT_MAX + 50)]), /truncated/);
@@ -317,6 +323,10 @@ test('both workflow docs declare the steer input and use it (regression: F8)', (
     const doc = readFileSync(path, 'utf8');
     assert.match(doc, /^\s+steer:\n\s+description:/m, `${path} declares the steer input`);
     assert.match(doc, /inputs\.steer/, `${path} tells the agent to use inputs.steer`);
+    // The thread is the chat identity the controller computes; the AW must
+    // receive it as an input and use it, not merely promise to resume it.
+    assert.match(doc, /^\s+thread:\n\s+description:/m, `${path} declares the thread input`);
+    assert.match(doc, /inputs\.thread/, `${path} tells the agent to use inputs.thread`);
   }
 });
 

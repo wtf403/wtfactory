@@ -79,8 +79,8 @@ test('main() reads the board, decides from it and plans the dispatch (no phase h
     assert.equal(decision.decision.reason, 'run InProgress');
     assert.equal(decision.claim.held, false);
     assert.equal(decision.steerCount, 1);
-    // The steering comment reached the dispatch plan as a workflow input.
-    assert.match(r.stdout, /workflow run factory\.lock\.yml --repo o\/r -f issue_number=7 -f steer=prefer the smaller fix/);
+    // The thread and the steering comment reached the dispatch plan as workflow inputs.
+    assert.match(r.stdout, /workflow run factory\.lock\.yml --repo o\/r -f issue_number=7 -f thread=factory-o-r-7-codex -f steer=prefer the smaller fix/);
 
     const calls = fake.calls().map((c) => c.join(' '));
     assert.ok(calls.some((c) => /^api repos\/o\/r\/issues\/7\/comments --paginate$/.test(c)), calls.join('\n'));
