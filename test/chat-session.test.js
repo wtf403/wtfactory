@@ -16,6 +16,7 @@ import {
   itemsFromProjectPayload,
   readBoard,
   scanTarget,
+  scanQueue,
   resolveBoardStatus,
   parseSteer,
   isTrustedComment,
@@ -161,6 +162,20 @@ test('a scheduled scan skips closed and duplicate items and orders a phase by Pr
   // A `blocked` label keeps an item out until a human unblocks it (regression: F7).
   assert.equal(pickScanItem([{ number: 9, status: 'InProgress', blocked: true }]), null);
   assert.equal(pickScanItem([{ number: 9, status: 'InProgress', blocked: true }, { number: 10, status: 'Test' }]).number, 10);
+});
+
+test('the scan queue keeps every candidate, so a busy item cannot starve the rest (T-087)', () => {
+  const items = [
+    { number: 1, status: 'InProgress', state: 'OPEN', priority: 'High' },
+    { number: 2, status: 'Test', state: 'OPEN', priority: 'Low' },
+    { number: 3, status: 'Test', state: 'OPEN', priority: 'High' },
+    { number: 4, status: 'Review', state: 'OPEN', priority: null },
+    { number: 5, status: 'TODO', state: 'OPEN', priority: 'High' },
+    { number: 6, status: 'InProgress', state: 'OPEN', blocked: true },
+  ];
+  assert.deepEqual(scanQueue(items).map((i) => i.number), [1, 3, 2, 4], 'phase order, then Priority within a phase');
+  assert.equal(pickScanItem(items).number, scanQueue(items)[0].number, 'pickScanItem is the head of the queue');
+  assert.deepEqual(scanQueue([]), []);
 });
 
 test('a scheduled scan picks the highest-priority phase off the board', () => {
