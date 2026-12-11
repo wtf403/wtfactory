@@ -1,9 +1,9 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 16: T-026 shipped)
+Last updated: 2026-12-11 (cycle 17: T-030 shipped)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
-## 0. Cycle 13–16 deliveries (all merged to `main`, green CI)
+## 0. Cycle 13–17 deliveries (all merged to `main`, green CI)
 
 - **T-017** (#62) App manifest minimized; **T-018** (#64) template-substitution validation;
   **T-019** (#65) subprocess timeouts; **T-016** (#66) fail-closed AW + session preflight.
@@ -19,26 +19,28 @@ Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: 
 - **T-026** (#77) ARC runner hardened and pinned: no service-account token, dropped capabilities,
   seccomp/resources; runner image 2.339.0 and charts 0.15.1; namespace/runner-group/max-runners/
   container-mode wired and validated; doctor reports kubectl/helm.
-- Release tags: v0.1.16 … v0.1.28.
-- Verification per task: `npm test` (65 → 85 tests, all passing), `init --dry-run` exit 0, `doctor` green.
+- **T-030** (#80) board Status is normalized (case/space-insensitive) at read and decision time, and an
+  unknown column now posts one needs-info comment and exits non-zero instead of stopping silently.
+- Release tags: v0.1.16 … v0.1.30.
+- Verification per task: `npm test` (65 → 86 tests, all passing), `init --dry-run` exit 0, `doctor` green.
 - Note: the research P0s in `docs/research/github-layer.md` (P0-1/2/3/7) were already fixed on `main`; the
   reports are stale for those items and are re-audited before a cycle trusts them.
 
 ## 1. Verified project snapshot
 
-- Branch `main`, HEAD `78f08a4` (post-v0.1.28; a merge to `main` triggers the release workflow).
+- Branch `main`, HEAD `8f29a65` (post-v0.1.30; a merge to `main` triggers the release workflow).
   The tracked tree is clean. Untracked local directories (`ai-software-factory/`, `storybook/`,
   `www/`, `.github/workflows/pages.yml`) are unrelated checkouts sitting in the working directory
   and are never committed by the factory.
 - `node --check` passes for `bin/wtfactory.js` and every `lib/*.js`.
-- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 85 tests):
+- `npm test` **PASSES** (exit 0) and runs a behavioural suite (`node --test test/*.test.js`, 86 tests):
   setup PR step, `defaultBranch()`, `have()`, the App manifest page, board payloads, controller
   claim acquire/release/TTL and trust, ARC scale-set rendering/hardening/pinning, and the syntax checks
   (now including `.github/factory/chat-session.mjs`). Cycle 1 removed the dead
   `scripts/parse-darkfactory.mjs` check from the test script and dropped the `docs:sync` script; the
   vendored corpus is documented as read-only in `docs/README.md`. See T-001, T-004, T-005, T-006,
   T-007, T-008, T-009, T-012 and T-026 in section 6.
-- `node bin/wtfactory.js --version` prints `0.1.28`, read from `package.json` (`createRequire`), so the CLI
+- `node bin/wtfactory.js --version` prints `0.1.30`, read from `package.json` (`createRequire`), so the CLI
   and package version cannot drift again. See the T-002 entry in section 6.
 - `node bin/wtfactory.js doctor` → all green (node v26.7.0, gh, gh auth, gh aw, git); kubectl/helm are
   reported as informational rows because they are only needed on the ARC cluster host.
@@ -126,7 +128,7 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-No ready task: every backlog item is done or explicitly BLOCKED.
+No ready task: every backlog item is done or explicitly BLOCKED (T-030 shipped this cycle).
 `node scripts/factory-manager.mjs` reports "none ready". Blocked items (recorded in
 `.factory/state.json`, each needs a human/cluster):
 - **T-027** switch the default ARC container mode off privileged dind (live cluster + product decision).
@@ -580,4 +582,33 @@ Note: T-016 … T-025 (cycles 13–15) are recorded in `.factory/state.json` and
 task-log entries were not written by those cycles.
 Files: templates/arc-scaleset.yaml, lib/arc.js, lib/setup.js, bin/wtfactory.js, test/arc.test.js,
 README.md, STATUS.md, .factory/state.json
+
+### [T-030] Normalize board Status and fail loudly on an unknown column
+Status: DONE
+Source: docs/research/board-layer.md (F7)
+Evidence:
+  $ npm test
+  ✔ Status is normalized, and an unknown column is a loud stop (regression: F7)
+  ✔ decideClaim still refuses TODO/Completed and live runs
+  ℹ tests 86 · pass 86 · fail 0   (exit 0)
+
+  $ node --check .github/factory/chat-session.mjs
+  (exit 0)
+
+  $ gh aw compile
+  ✓ .github/workflows/factory.md (137.1 KB)
+  ✓ Compiled 1 workflow: 1 succeeded, 0 warnings
+
+  $ node bin/wtfactory.js init wtf403/wtfactory --dry-run   → exit 0
+  $ node bin/wtfactory.js doctor                             → All good (exit 0)
+Acceptance: Status values are normalized before every comparison, and an unrecognized Status produces a
+visible needs-info comment (deduped) plus a non-zero exit instead of a silent permanent stop.
+Fix: `normalizeStatus()` trims/collapses spaces and matches case- and space-insensitively against the
+canonical columns; applied in `statusFromProjectItems`, `itemsFromProjectPayload`, `pickScanItem` and
+`decideClaim`. `main()` throws on an unknown Status (commenting on the issue only when dispatching).
+The lifecycle docs now state that `Blocked` is a label convention, not a Status column.
+Remaining (recorded, not silently deferred): adding `Blocked` as a real board option or reading the
+`blocked` label, and F5/F6 (board auto-admission and delivery-event transitions) still need live board access.
+Files: .github/factory/chat-session.mjs, templates/factory.md, .github/workflows/factory.md,
+.github/workflows/factory.lock.yml, test/chat-session.test.js, STATUS.md, .factory/state.json
 
