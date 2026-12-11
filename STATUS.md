@@ -1,6 +1,6 @@
 # wtfactory STATUS
 
-Last updated: 2026-12-11 (cycle 63: T-083 evaluated the open PR #13 and rebased it green onto main)
+Last updated: 2026-12-12 (cycle 66: T-089 runs the verify gate from the base commit, PR #130)
 Manager state: `.factory/state.json` · Goal: `FACTORY_GOAL.md` · Cycle brief: `node scripts/factory-manager.mjs`
 
 ## 0. Cycle 13–18 deliveries (all merged to `main`, green CI)
@@ -273,7 +273,10 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 62 shipped T-082 (the independent verifier: the base test suite now runs against every pull
+Cycle 65 shipped T-089 (#130): the verify gate no longer runs the pull request's own
+`verifier.mjs`/`board-sync.mjs` (it restores them from the base commit), the direct-invocation
+guards compare resolved paths, and the workflow step is executed as a test against a PR that
+neuters the verifier. Cycle 62 shipped T-082 (the independent verifier: the base test suite now runs against every pull
 request in a clean worktree, so a PR cannot pass by editing its own tests). Cycle 61 shipped T-081
 (the packed tarball is tested as an installed product) and cycle 60 shipped T-080 (the init re-run
 path has a real end-to-end regression test).
@@ -2047,3 +2050,40 @@ throws.
 Acceptance: a re-run after the setup PR is merged exits 0 (idempotent), and the partial summary
 reflects what actually succeeded; covered by an end-to-end test with the fake gh.
 Files: lib/setup.js, bin/wtfactory.js, test/init-e2e.test.js, test/setup.test.js
+
+### [T-089] The verify gate ran the pull request's own verifier
+Status: DONE (PR #130, merged)
+Source: self-directed audit of .github/workflows/factory-verify.yml:47
+Evidence:
+  $ npm test
+  ℹ tests 211 · pass 211 · fail 0   (exit 0)
+  $ node --test test/verify-workflow.test.js
+  ✔ the verify workflow runs the base verifier, never the pull request copy
+  ✔ a PR that neuters the verifier cannot pass its own check (base sha from the event)
+  ✔ a dispatched run resolves the base commit through gh before verifying
+  ✔ a base commit without a verifier fails closed instead of running the PR copy
+  ℹ tests 4 · pass 4 · fail 0   (exit 0)
+  $ # the same 4 tests against the old workflow (git checkout -- factory-verify.yml)
+  ℹ tests 4 · pass 0 · fail 4   (exit 1; the workflow step then ran the PR copy)
+  PR #130: verify pass, Install & Test (18/20/22) pass
+Fix: the verify job checks out the pull request and ran `node .github/factory/verifier.mjs` from
+that checkout, so a PR could weaken the check that judges it (the same class as T-086, where the
+policy came from the PR). The step now restores `verifier.mjs` and `board-sync.mjs` (the only
+module the verifier imports) from the base commit into `.factory-verify/` and runs that copy. The
+base sha comes from `github.event.pull_request.base.sha`, or `gh api repos/$REPO/pulls/$PR --jq
+.base.sha` for a dispatched run; a base commit without the files fails closed with a clear
+message instead of falling back to the PR copy. `isDirectInvocation()` (exported by board-sync.mjs
+and reused by verifier.mjs) now compares resolved, symlink-free paths instead of matching
+basenames: the old suffix match never fires on Windows, and any other file sharing the basename
+could trigger `main()`.
+Acceptance: a pull request cannot decide its own verification. The new
+`test/verify-workflow.test.js` extracts the workflow's own `run:` script and executes it against a
+git fixture whose PR replaces the verifier with an always-green one: the base verifier still
+decides the outcome, the gh fallback resolves the base sha, and a base without a verifier fails
+closed without ever running the PR copy.
+Remaining (recorded, not silently deferred): the workflow file itself is still taken from the
+pull request, so a PR that keeps the job name and empties the step could still pass. Closing that
+needs a `pull_request_target` or `workflow_run` design (a separate product decision), not a local
+edit.
+Files: .github/workflows/factory-verify.yml, .github/factory/verifier.mjs,
+.github/factory/board-sync.mjs, test/verify-workflow.test.js, test/board-sync.test.js

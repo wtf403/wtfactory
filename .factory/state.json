@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 65,
-  "last_cycle_at": "2026-12-11T21:24:28.964Z",
-  "last_task": "T-088",
+  "cycle": 66,
+  "last_cycle_at": "2026-12-11T21:40:03Z",
+  "last_task": "T-089",
   "backlog": [
     {
       "id": "T-001",
@@ -1397,6 +1397,23 @@
       ],
       "notes": "PR #129 merged: a merged-PR re-run is an idempotent no-op (staged-diff check), summary no longer misreports dry-run/secrets; e2e test.",
       "updated_at": "2026-12-11T21:24:28.964Z"
+    },
+    {
+      "id": "T-089",
+      "title": "The verify gate ran the pull request own verifier",
+      "priority": "P1",
+      "phase": 5,
+      "source": "self-directed audit (.github/workflows/factory-verify.yml:47)",
+      "status": "done",
+      "fixes_check": "npm-test",
+      "why": "factory-verify.yml checks out the PR and runs .github/factory/verifier.mjs from that checkout, so a PR can weaken the gate that judges it (same class as T-086). The direct-invocation guards of verifier/board-sync matched basenames, which never matches on Windows.",
+      "acceptance": "The verifier and the board helpers it imports are read from the base commit and run from a restored copy, failing closed when absent; regression tests execute the workflow step against a PR that neuters the verifier.",
+      "verify": [
+        "npm test",
+        "node --test test/verify-workflow.test.js"
+      ],
+      "notes": "PR #130 merged: the verify step restores verifier.mjs + board-sync.mjs from the base commit (event base sha, gh fallback for dispatch) into .factory-verify/ and runs that copy; isDirectInvocation compares resolved paths. 4 workflow tests + 1 guard test, all red against the old workflow. Remaining: the workflow file itself is still PR-editable (pull_request_target/workflow_run design).",
+      "updated_at": "2026-12-11T21:40:03Z"
     }
   ],
   "last_checks": {
