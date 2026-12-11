@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 19,
-  "last_cycle_at": "2026-12-11T17:22:00.000Z",
-  "last_task": "T-032",
+  "cycle": 20,
+  "last_cycle_at": "2026-12-11T17:34:00.000Z",
+  "last_task": "T-033",
   "backlog": [
     {
       "id": "T-001",
@@ -497,6 +497,22 @@
       ],
       "notes": "resolveSecretInputs() prefers env vars over prompts and never prompts under --yes; stepApp --yes skips the browser opener and the installation-id prompt (APP_INSTALLATION_ID); installationIdFrom() is the digits-only rule; README documents the unattended form. npm test 90/90, dry run exit 0.",
       "updated_at": "2026-12-11T17:22:00.000Z"
+    },
+    {
+      "id": "T-033",
+      "title": "Fix docs/CLI drift",
+      "priority": "P2",
+      "phase": 4,
+      "source": "docs/research/installer-flow.md (I-18)",
+      "status": "done",
+      "why": "Docs advertise CLI surface that does not exist: doctor --repo in .github/factory/README.md and arc --help in the scale-set template; README also carries an unrelated copy-paste line.",
+      "acceptance": "Every documented command exists (or the docs stop claiming it), and the README describes this project.",
+      "verify": [
+        "npm test",
+        "node bin/wtfactory.js arc --help"
+      ],
+      "notes": "arc --help prints the option list and exits 0 (without --org it is still exit 1); doctor --repo claim replaced with doctor + board settings pointer; Excalidrop line removed; test/cli.test.js spawns the CLI for both arc paths. npm test 92/92.",
+      "updated_at": "2026-12-11T17:34:00.000Z"
     }
   ],
   "last_checks": {

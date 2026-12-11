@@ -6,7 +6,7 @@ One-command installer: GitHub App + Projects board + Agentic Workflows + ARC run
 npx wtfactory init OWNER/REPO
 ```
 
-Excalidrop-style: no local server, GitHub is the backend, `gh` CLI does the auth.
+No local server: GitHub is the backend, and the `gh` CLI does the auth.
 
 ## Flow
 

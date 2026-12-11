@@ -89,7 +89,12 @@ async function cmdBoard() {
 
 async function cmdArc() {
   const org = flag('org');
-  if (!org) { console.error('Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO]'); process.exit(1); }
+  const usage = () => console.error(`Usage: npx wtfactory arc --org ORG [--repo OWNER/REPO] [--runner label]
+       [--namespace ns] [--runner-group g] [--max-runners n] [--container-mode dind|kubernetes|kubernetes-novolume]
+
+Writes arc-scaleset.yaml and prints the Helm install for the ARC runner.`);
+  if (flag('help', false)) { usage(); process.exit(0); }
+  if (!org) { usage(); process.exit(1); }
   const label = flag('runner', 'arc-factory');
   const repo = flag('repo', null);
   s.intro('wtfactory arc');
