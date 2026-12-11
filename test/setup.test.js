@@ -11,6 +11,8 @@ import {
   stepBoard,
   FACTORY_INSTALL_FILES,
   factoryFileContents,
+  isPromptCancel,
+  askPrompt,
 } from '../lib/setup.js';
 import { installFakeGh } from './helpers/fake-gh.js';
 
@@ -224,4 +226,19 @@ test('findOpenPr reuses an existing open setup PR (regression: I-6)', () => {
   assert.deepEqual(calls[0].slice(0, 6), ['pr', 'list', '--repo', 'o/r', '--head', 'factory/setup']);
   assert.equal(findOpenPr({ repo: 'o/r', head: 'factory/setup', run: () => [] }), null);
   assert.equal(findOpenPr({ repo: 'o/r', head: 'factory/setup', run: () => null }), null);
+});
+
+test('a cancelled prompt aborts instead of becoming a literal secret (regression: I-17)', async () => {
+  // clack resolves a cancelled prompt to a symbol; String(symbol) is non-empty.
+  assert.equal(isPromptCancel(Symbol('clack:cancel')), true);
+  assert.equal(isPromptCancel('Symbol(clack:cancel)'), false);
+  assert.equal(isPromptCancel(''), false);
+  assert.equal(isPromptCancel(null), false);
+
+  assert.equal(await askPrompt(Promise.resolve('arc-factory')), 'arc-factory');
+  assert.equal(await askPrompt(Promise.resolve('')), '');
+  await assert.rejects(
+    askPrompt(Promise.resolve(Symbol('clack:cancel'))),
+    (e) => e.name === 'CancelledError' && /cancelled/.test(e.message),
+  );
 });

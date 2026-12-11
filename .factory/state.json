@@ -3,9 +3,9 @@
   "repo": "/Users/wtf403/repos/wtfactory",
   "goal": "FACTORY_GOAL.md",
   "status": "STATUS.md",
-  "cycle": 17,
-  "last_cycle_at": "2026-12-11T14:20:00.000Z",
-  "last_task": "T-030",
+  "cycle": 18,
+  "last_cycle_at": "2026-12-11T14:40:00.000Z",
+  "last_task": "T-031",
   "backlog": [
     {
       "id": "T-001",
@@ -465,6 +465,22 @@
       ],
       "notes": "PR #80 (8f29a65). normalizeStatus() (trim/collapse/case- and space-insensitive) applied in statusFromProjectItems, itemsFromProjectPayload, pickScanItem and decideClaim; main() throws on an unknown Status and comments once when dispatching; lifecycle docs state Blocked is a label, not a column. npm test 86/86, gh aw compile 0 warnings, init dry run exit 0, doctor green. Still open: Blocked as a real option/label read, F5 auto-admission, F6 delivery-event transitions (live board needed).",
       "updated_at": "2026-12-11T14:20:00.000Z"
+    },
+    {
+      "id": "T-031",
+      "title": "Abort the install when a prompt is cancelled",
+      "priority": "P1",
+      "phase": 2,
+      "source": "docs/research/installer-flow.md (I-17)",
+      "status": "done",
+      "why": "clack resolves a cancelled prompt to a symbol and String(symbol) is non-empty, so cancelling the gateway-key prompt set OPENAI_API_KEY to the literal 'Symbol(clack:cancel)' (same for the App PEM, client id and installation id).",
+      "acceptance": "A cancelled prompt never becomes prompt text, and the install stops with a clear message.",
+      "verify": [
+        "npm test",
+        "node --check bin/wtfactory.js"
+      ],
+      "notes": "PR #82. askPrompt() wraps every interactive prompt and throws CancelledError on a symbol answer; isPromptCancel() documents the rule; the CLI prints 'Cancelled.' and exits 130. Regression test covers normal, empty and cancelled answers. npm test 87/87, init dry run exit 0, doctor green.",
+      "updated_at": "2026-12-11T14:40:00.000Z"
     }
   ],
   "last_checks": {
