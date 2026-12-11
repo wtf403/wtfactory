@@ -56,6 +56,11 @@ if (args[0] === 'api' && args[1] === 'graphql') {
     out(JSON.stringify(cfg.projectsJson ?? { data: { user: { projectsV2: { nodes: [] } } } }));
     process.exit(0);
   }
+  if (qarg.includes('projectV2(number:$num)')) {
+    // The session controller's board read (readBoard/boardStatusQuery).
+    out(JSON.stringify(cfg.boardJson ?? { data: {} }));
+    process.exit(0);
+  }
   if (qarg.includes('user(login')) {
     if (cfg.userFail) fail('Could not resolve to a User');
     out(JSON.stringify({ data: { user: { id: cfg.userId ?? 'U1' } } }));
@@ -93,9 +98,25 @@ if (args[0] === 'api' && args[1] === 'graphql') {
   out(JSON.stringify(cfg.graphqlJson ?? { data: {} }));
   process.exit(0);
 }
+if (args[0] === 'api' && args[1] && args[1].startsWith('repos/') && args[1].endsWith('/comments')) {
+  out(JSON.stringify(cfg.issueComments ?? []) + '\\n');
+  process.exit(0);
+}
 if (args[0] === 'pr' && args[1] === 'create') {
   if (cfg.prFail) fail(cfg.prError || 'a pull request for branch already exists');
   out((cfg.prUrl ?? 'https://github.com/o/r/pull/42') + '\\n');
+  process.exit(0);
+}
+if (args[0] === 'pr' && args[1] === 'list') {
+  out(JSON.stringify(cfg.prList ?? []));
+  process.exit(0);
+}
+if (args[0] === 'run' && args[1] === 'list') {
+  out(JSON.stringify(cfg.runList ?? []));
+  process.exit(0);
+}
+if (args[0] === 'workflow' && args[1] === 'run') {
+  if (cfg.dispatchFail) fail(cfg.dispatchError || 'dispatch failed');
   process.exit(0);
 }
 if (args[0] === 'echoenv') { out((process.env[args[1]] ?? '') + '\\n'); process.exit(0); }
