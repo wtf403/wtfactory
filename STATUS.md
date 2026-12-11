@@ -255,8 +255,12 @@ behavioural tests yet, so the manager's first job includes building the verifica
 
 ## 5. Next task
 
-Cycle 48 shipped T-062 (the board sync can use the factory App token), a follow-up to T-061.
+Cycle 55 shipped T-075 (minRunners is now a validated option instead of a hardcoded 0).
 `node scripts/factory-manager.mjs` reports "none ready" until a new task is added.
+Remaining locally-verifiable candidates from the research reports are small and mostly product
+choices (e.g. pinning the runner image by digest needs registry access; node selection for the
+runner pod is a scheduling preference), so the next cycle should either take one of those or
+re-audit a report against `main` first.
 Remaining P2/P3: **P2-7** the controller duplicates `gh.js` helpers (deliberate: it ships
 standalone), the live board writes of T-045/T-047/T-048/T-060 (only verifiable on a live Projects V2
 board), and roadmap Phase 3.1 (an isolated verifier subsystem) which needs a real separate runner
