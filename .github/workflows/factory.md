@@ -16,6 +16,11 @@ permissions:
   issues: read
   pull-requests: read
   actions: read
+  # The `projects` toolset reads the board through the App token. The token is
+  # minted with exactly these permissions, so projects access must be declared
+  # here; the App manifest grants it. gh-aw forwards organization-projects only
+  # (repository-projects is accepted but not emitted in v0.88.7).
+  organization-projects: read
 
 engine:
   id: codex
@@ -54,6 +59,11 @@ safe-outputs:
     max: 1
   push-to-pull-request-branch:
     max: 3
+    # The branch-protection pre-flight needs administration: read on the App
+    # token. The App manifest deliberately does not grant it, and the factory
+    # only pushes to its own PR branches, so skip the pre-flight instead of
+    # widening the App's long-lived permissions.
+    check-branch-protection: false
   add-comment:
     max: 3
   add-labels:

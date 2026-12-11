@@ -26,8 +26,19 @@ Everything else was removed deliberately:
   leaked private key could exfiltrate every repo secret.
 - `actions: write` → `read` — the App does not dispatch or cancel workflows;
   the session controller dispatches with the user's `GH_TOKEN`, not the App.
+- `administration: read` — not granted. The only App-token request that needs
+  it is `push-to-pull-request-branch`'s branch-protection pre-flight, so both
+  workflows set `check-branch-protection: false` (the factory only pushes to
+  its own PR branches). Granting `administration: read` would expose repo
+  settings and branch protection for a convenience check.
+
+The MCP token declares `organization-projects: read` so the `projects` toolset
+can read the board. gh-aw v0.88.7 forwards only `organization-projects` to
+`create-github-app-token`; `repository-projects` is accepted in frontmatter but
+not emitted, so it is not declared.
 
 Keep this list in sync with `templates/factory.md`: the compiled lock's
 `create-github-app-token` steps are the source of truth for what the workflow
-actually requests. `test/app.test.js` pins the permission set so a future edit
-cannot silently re-broaden it.
+actually requests. `test/app.test.js` pins the permission set and asserts every
+`permission-*` in the lock is granted by this manifest, so a future edit cannot
+silently re-broaden the App or request a permission it does not hold.

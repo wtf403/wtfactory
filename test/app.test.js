@@ -54,3 +54,32 @@ test('the repo copy of the App manifest matches the shipped template', () => {
   const repoCopy = join(manifestDir(), '..', '..', '.github', 'agent-factory', 'app-manifest.json');
   assert.equal(readFileSync(repoCopy, 'utf8'), readFileSync(join(manifestDir(), 'app-manifest.json'), 'utf8'));
 });
+
+// create-github-app-token scopes the minted token to exactly the permission-*
+// inputs it is given. A permission the workflow requests but the App does not
+// grant makes token minting fail (or silently narrows the token), so the
+// compiled lock and the manifest must not drift.
+function readLockAppTokenPermissions() {
+  const lockPath = join(manifestDir(), '..', '..', '.github', 'workflows', 'factory.lock.yml');
+  const lock = readFileSync(lockPath, 'utf8');
+  const requested = new Map();
+  for (const match of lock.matchAll(/^\s+permission-([a-z-]+):\s*(read|write)\s*$/gm)) {
+    const scope = match[1].replaceAll('-', '_');
+    // A scope can be requested by both token steps; write wins over read.
+    if (requested.get(scope) !== 'write') requested.set(scope, match[2]);
+  }
+  return requested;
+}
+
+test('every App-token permission in the compiled workflow is granted by the manifest', () => {
+  const granted = readManifest().default_permissions;
+  const requested = readLockAppTokenPermissions();
+  assert.ok(requested.size > 0, 'expected permission-* inputs on create-github-app-token in the lock');
+  for (const [scope, level] of requested) {
+    const grant = granted[scope];
+    assert.ok(grant, `lock requests permission-${scope} but the App manifest does not grant "${scope}"`);
+    if (level === 'write') {
+      assert.equal(grant, 'write', `lock requests ${scope}: write but the manifest grants only ${grant}`);
+    }
+  }
+});
