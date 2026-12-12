@@ -5,3 +5,9 @@ node_modules/
 ai-software-factory/
 storybook/
 www/
+
+# Broker (Cloudflare Worker) local state
+.dev.vars
+.env
+.wrangler/
+*.pem
